@@ -1,7 +1,0 @@
-#!/bin/sh
-set -eu
-ulimit -c 0
-export UPSTREAM_DIR="$PWD/upstream"
-d=native-feasibility/fzy
-export TELESCOPE_TEST_RTP="$PWD/$d"
-exec "${NVIM:-nvim-linux-x86_64/bin/nvim}" --headless -i NONE -u NONE --cmd 'lua vim.opt.rtp:prepend(vim.env.TELESCOPE_TEST_RTP)' -l "$d/tests/command.lua"

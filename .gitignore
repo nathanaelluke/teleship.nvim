@@ -1,5 +1,2 @@
-# Source archive
 *.tar.gz
-
-# Local test-run output
-native-feasibility/preview/out/
+/runtime/

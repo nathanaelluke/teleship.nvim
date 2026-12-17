@@ -3,7 +3,7 @@
 telescope.nvim but it's [ship](https://ship-lang.dev) instead of lua.
 
 ```sh
-SHIP_C=shipc SHIP_SDK=~/ship-nightly sh native-feasibility/root/build.sh ~/teleship.nvim
+SHIP_C=shipc SHIP_SDK=~/ship-nightly sh build.sh ~/teleship.nvim
 ```
 
 ```lua

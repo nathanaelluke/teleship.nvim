@@ -11,4 +11,4 @@ vim.opt.rtp:prepend(vim.fn.expand("~/telescope-ship"))
 require("telescope").setup({})
 ```
 
-passes all 260 upstream tests. linux only.
+linux only.

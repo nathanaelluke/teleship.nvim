@@ -29,7 +29,6 @@ mkdir "$tmp/$runtime_name" "$tmp/$source_name"
 runtime="$tmp/$runtime_name"
 cp -R "$snap/runtime/." "$runtime/"
 cp "$snap/source/README.md" "$runtime/README.md"
-cp "$snap/source/VERIFICATION.md" "$runtime/VERIFICATION.md"
 cp -R "$snap/source/." "$tmp/$source_name/"
 python3 - "$runtime" <<'PY'
 import os, pathlib, sys
@@ -46,7 +45,7 @@ for p in rt.rglob("*"):
     else:
         assert p.is_file(), rel
         assert p == core or rel.parts[0] in {'data', 'doc'} or str(rel) in {
-            'README.md', 'VERIFICATION.md', 'UPSTREAM', 'LICENSE'
+            'README.md', 'UPSTREAM', 'LICENSE'
         }, rel
 assert core.read_bytes().startswith(b'\x7fELF')
 PY

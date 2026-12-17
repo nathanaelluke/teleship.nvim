@@ -2,13 +2,10 @@
 
 telescope.nvim but it's [ship](https://ship-lang.dev) instead of lua.
 
-```sh
-SHIP_C=shipc SHIP_SDK=~/ship-nightly sh build.sh ~/teleship.nvim
+```lua
+{ "nathanaelluke/teleship.nvim", version = "*", build = "sh build.sh .", opts = {} }
 ```
 
-```lua
-vim.opt.rtp:prepend(vim.fn.expand("~/teleship.nvim"))
-require("telescope").setup({})
-```
+`build.sh` grabs the prebuilt x86_64 build for the release. set `SHIP_SDK` to build it yourself.
 
 linux only.

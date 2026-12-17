@@ -4,9 +4,12 @@ here=$(CDPATH= cd -- "$(dirname -- "$0")" && pwd)
 : "${NVIM:=nvim}"
 rt=${1:-"$here/../runtime"}
 case "$rt" in /*) ;; *) rt="$(pwd)/$rt";; esac
-# A pure runtime is a compiled module and its native loader aliases, not
-# a copy of the earlier Lua reference or of these assertion fixtures.
-if find "$rt/lua" -type f ! -name '*.so' -print -quit | grep -q .; then
+# A pure runtime is a compiled module, its native loader aliases, and
+# one-line Lua loaders for it; not a copy of the earlier Lua reference
+# or of these assertion fixtures.
+if find "$rt/lua" -type f ! -name '*.so' ! -name '*.lua' -print -quit | grep -q . ||
+   find "$rt/lua" -type f -name '*.lua' -exec cat {} + |
+     grep -Ev '^return (assert\(package\.loadlib\(debug\.getinfo\(1, "S"\)\.source:sub\(2, -[0-9]+\) \.\. "ship_native_files\.so", "luaopen_[a-z_]+"\)\)\(\(\.\.\.\)\)|require\("telescope"\))$' | grep -q .; then
   echo "Non-native file in runtime Lua search path" >&2
   exit 1
 fi

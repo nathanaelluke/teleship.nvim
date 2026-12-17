@@ -121,10 +121,56 @@
                   (LuaApi.get_field s -1 "concat")
                   (PV.duplicate s parts)
                   (PV.call s 1 1)
-                  (let bytes (LuaApi.bytes s -1))
-                  (if (PreviewFile.split s bytes opts) true
-                    (do (PreviewFile.issue s ctx opts "timeout") false))))))
+                  (LuaApi.set_field s ctx "data")
+                  (LuaApi.Raw.lua_pushnil s)
+                  (LuaApi.set_field s ctx "parts")
+                  (LuaApi.table s 0 0)
+                  (LuaApi.set_field s ctx "lines")
+                  (split_step s ctx opts)))))
           (_ (error (:preview "unknown preview stage"))))))
+    ; Split in ~10 ms slices, resuming from a timer so finder output and
+    ; input keep flowing. Paused time is credited back to start_time so the
+    ; preview timeout still counts only the work done.
+    (fn split_step ((s Std.Foreign.C.VoidPtr) (ctx Int) (opts Int)) (returns Bool)
+      (errors (:preview String))
+      (do
+        (let paused (PreviewSource.int_option s ctx "paused_at" -1))
+        (if (>= paused 0)
+          (PreviewSource.put_int s opts "start_time"
+            (+ (PreviewSource.int_option s opts "start_time" paused) (- (PreviewFile.time s) paused))))
+        ; Copy only the unread tail; split_some then counts from zero.
+        (let at (PreviewSource.int_option s ctx "split_at" 0))
+        (LuaApi.get_field s ctx "data")
+        (let bytes (LuaApi.bytes_from s -1 at))
+        (LuaApi.pop s 1)
+        (PreviewSource.put_int s ctx "split_at" 0)
+        (LuaApi.get_field s ctx "lines")
+        (let lines (LuaApi.top s))
+        (let state (PreviewFile.split_some s ctx bytes lines opts 10000000))
+        (if (== state 2)
+          (PreviewSource.put_int s ctx "split_at" (+ at (PreviewSource.int_option s ctx "split_at" 0))))
+        (if (== state 0)
+          (do
+            (LuaApi.Raw.lua_pushnil s)
+            (LuaApi.set_field s ctx "data")
+            true)
+          (do
+            (LuaApi.pop s 1)
+            (if (== state 1)
+              (do (PreviewFile.issue s ctx opts "timeout") false)
+              (do
+                (PreviewSource.put_int s ctx "paused_at" (PreviewFile.time s))
+                (PreviewSource.put_str s ctx "stage" "split")
+                (PV.vim s "defer_fn")
+                (let address (LuaApi.callback s "ship_cb_preview_finish"))
+                (if (== (Std.Foreign.C.VoidPtr.to_bits address) 0x0)
+                  (error (:preview "missing native preview callback")))
+                (PV.duplicate s ctx)
+                (LuaApi.Raw.lua_pushcclosure s address (LuaApi.c 1))
+                (LuaApi.Raw.lua_pushinteger s 0)
+                (PV.call s 2 1)
+                (LuaApi.pop s 1)
+                false))))))
     (fn receive ((s Std.Foreign.C.VoidPtr) (ctx Int) (opts Int) (buf Int) (ticket Int)) (returns Unit)
       (errors (:preview String))
       (do
@@ -145,7 +191,8 @@
                 (do (PreviewDirectory.step s ctx opts stage) false)
                 (if (Std.String.starts_with stage (~prefix "job_"))
                   (do (PreviewUtils.job_step s ctx opts buf stage) false)
-                  (receive_file s ctx stage opts))))))
+                  (if (== stage "split") (split_step s ctx opts)
+                    (receive_file s ctx stage opts)))))))
         (if ready
           (if (== stage "command") (NativePreview.write s buf opts ticket (LuaApi.top s))
             (PreviewFile.finish s ctx opts buf ticket (LuaApi.top s))))))

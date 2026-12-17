@@ -171,6 +171,21 @@
               (let data (Std.Bytes.Buf.take out))
               (Raw.bcopy_fill src data)
               data)))))
+    ; Copies the string at `index` from byte `offset` on.
+    (fn bytes_from ((l Std.Foreign.C.VoidPtr) (index Int) (offset Int)) (returns Std.Bytes)
+      (if (|| (!= (type_at l index) 4) (< offset 0)) (Std.String.to_bytes "")
+        (do
+          (let size (- (Std.Foreign.C.Size.to_int (Raw.lua_objlen l (c index))) offset))
+          (if (<= size 0) (Std.String.to_bytes "")
+            (do
+              (let base (Raw.lua_tolstring l (c index) (null)))
+              (let src (Std.Foreign.C.ConstVoidPtr.from_bits
+                (Std.Bits.of_int (+ (Std.Bits.to_int (Std.Foreign.C.ConstVoidPtr.to_bits base)) offset))))
+              (let out (Std.Bytes.Buf.new (~capacity size)))
+              (Std.Bytes.Buf.reserve_zeros out (~count size))
+              (let data (Std.Bytes.Buf.take out))
+              (Raw.bcopy_fill src data)
+              data)))))
     (fn text ((l Std.Foreign.C.VoidPtr) (index Int)) (returns String)
       (match (Std.Bytes.to_utf8 (bytes l index))
         ((Std.Option.Some s) s) (_ "")))

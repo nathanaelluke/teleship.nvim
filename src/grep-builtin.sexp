@@ -192,7 +192,7 @@
               (PV.duplicate s opts))
             (PV.call s 1 1)
             (PV.remove s makers)))
-        (if (|| (.json mode) (&& stock (Std.Bool.not (.files mode))))
+        (if (.json mode)
           (do
             (LuaApi.boolean s stock)
             (LuaApi.boolean s (.line_only mode))

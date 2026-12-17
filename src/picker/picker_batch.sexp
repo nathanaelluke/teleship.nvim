@@ -17,15 +17,22 @@
         (.items (mut Int)) (.score_op (mut Int)) (.sep (mut Int))
         (.manager (mut Int)) (.list (mut Int)) (.stats (mut Int)) (.tail (mut Int))
         (.size (mut Int)) (.track (mut Int)) (.worst (mut Std.Float))
-        (.drawing (mut Bool)) (.processed (mut Int)) (.filtered (mut Int)) (.kind (mut Int))))
+        (.drawing (mut Bool)) (.processed (mut Int)) (.filtered (mut Int)) (.kind (mut Int)) (.dirty (mut Bool))))
 
     (fn batch_new () (returns Batch)
       (Batch .ok false .cached false .sorter 0 .prompt 0 .query 0 .items 0 .score_op 0 .sep 47
         .manager 0 .list 0 .stats 0 .tail 0 .size 0 .track 0 .worst 0.0
-        .drawing false .processed 0 .filtered 0 .kind 0))
+        .drawing false .processed 0 .filtered 0 .kind 0 .dirty false))
 
     (fn batch_flush ((l L) (b Batch)) (returns Unit)
       (do
+        ; Appends keep the list's size and tail in the page state; write
+        ; them back before anything else can look at the list.
+        (if (.dirty b)
+          (do
+            (set_number l (.list b) "size" (.size b))
+            (assign l (.list b) "tail" (.tail b))
+            (set (.dirty b) false)))
         (if (> (.processed b) 0)
           (set_number l (.stats b) "processed" (+ (.processed b) (int_field l (.stats b) "processed"))))
         (if (> (.filtered b) 0)
@@ -239,7 +246,6 @@
             (A.Raw.lua_pushnumber l score)
             (put l incoming 2)
             (let size (+ 1 (.size b)))
-            (set_number l (.list b) "size" size)
             (set (.size b) size)
             (A.table l 0 3)
             (let node (A.top l))
@@ -247,10 +253,10 @@
             (if (check_table l (.tail b))
               (do (assign l (.tail b) "next" node) (assign l node "prev" (.tail b)))
               (assign l (.list b) "head" node))
-            (assign l (.list b) "tail" node)
             (if (&& (> (.track b) 0) (== size (.track b))) (link_track l (.list b) node))
             (push_value l node)
             (A.Raw.lua_replace l (A.c (.tail b)))
+            (set (.dirty b) true)
             (if (Std.Bool.not (.drawing b))
               (do (batch_flush l b) (batch_draw l token) (set (.drawing b) true))))
           (do

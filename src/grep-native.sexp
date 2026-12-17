@@ -199,8 +199,8 @@
           ((error (:io_error msg)) (error (:grep_source msg))))))))
 
 ; Public picker output contracts. A program supplied in vimgrep_arguments
-; is an argv array, not a command line. Only the stock rg vector opts into
-; JSON automatically, to retain unambiguous filenames and byte positions.
+; is an argv array, not a command line. JSON output is parsed when the
+; user's own vimgrep_arguments ask rg for it.
 (in TelescopeNativeGrep
   (add
     (type Format
@@ -270,7 +270,8 @@
                          "--encoding" "--iglob" "--max-count" "--regexp" "--file") (set skip true))
                     (_ ())))))
             (set i (+ i 1))))
-        (let add_json (&& standard (Std.Bool.not (|| files invert json))))
+        ; Like upstream, the stock rg vector stays plain vimgrep text.
+        (let add_json false)
         (let structured (&& (Std.Bool.not files) (|| json add_json)))
         (Format .json structured .files files .invert invert
           .line_only (|| invert (&& (Std.Bool.not structured) (Std.Bool.not column) (|| grep line)))

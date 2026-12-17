@@ -240,8 +240,7 @@
                   (NativePicker.set_number l row "lnum" (int_value line 1))
                   (NativePicker.set_number l row "col" 1)
                   (if (!= hint "") (NativePicker.set_number l row "source_lnum" (int_value hint 1)))
-                  (if (|| (!= kind "") (!= bare ""))
-                    (set_raw l row "kind" (if (!= kind "") kind bare)))
+                  (if (!= kind "") (set_raw l row "kind" kind))
                   (if (!= direction "n")
                     (do
                       (let bytes (entry_bytes body))
@@ -544,17 +543,16 @@
         (let inputs (LuaApi.top l))
         (let list (NativePicker.check_table l inputs))
         (let count (if list (NativePicker.length l inputs) 1))
-        ; tagfiles() may shorten absolute tag paths relative to Neovim's
-        ; current directory. Only explicit filenames use the picker cwd.
-        (let tag_base (if (|| provided (== count 0)) base working))
+        ; telescope cats every tag file from the picker cwd, so relative
+        ; names resolve there, and a missing file just yields no results.
+        (let tag_base base)
         (LuaApi.table l 0 0)
         (let files (LuaApi.top l))
         (let (mut total) 0)
         (let (mut i) 1)
-        (while (<= i (if (== count 0) 1 count))
+        (while (<= i count)
           (do
-            (if (== count 0) (LuaApi.push l "tags")
-              (if list (NativePicker.at l inputs i) (LuaSafe.copy l inputs)))
+            (if list (NativePicker.at l inputs i) (LuaSafe.copy l inputs))
             (let file (NativeCommand.hex l -1))
             (LuaApi.pop l 1)
             (if (valid_path file)
@@ -571,7 +569,7 @@
                 (LuaApi.pop l 1)))
             (set i (+ i 1))))
         (let length (NativePicker.length l files))
-        (if (== length 0)
+        (if (== count 0)
           (do (notice l "builtin.tags" "No tags file found. Create one with ctags -R" 4) false)
           (do (if (|| (Std.Bool.not only) (!= current ""))
             (if (>= total 131072)
@@ -645,14 +643,7 @@
         (LuaApi.push l "locals")
         (LuaSafe.invoke l 2 1)
         (if (Std.Bool.not (NativePicker.check_table l -1))
-          (do
-            (LuaApi.pop l 1)
-            (let fallback (TelescopeTags.fallback (LuaApi.text l lang)))
-            (if (== fallback "") (LuaSafe.bad l "No locals query for the current buffer"))
-            (LuaSafe.get_field l queries "parse")
-            (LuaSafe.copy l lang)
-            (LuaApi.push l fallback)
-            (LuaSafe.invoke l 2 1)))
+          (LuaSafe.bad l "No locals query for the current buffer"))
         (LuaApi.top l)))
 
     (fn treesitter ((l Std.Foreign.C.VoidPtr) (opts Int) (rows Int)) (returns Unit) (errors :callback)
@@ -1253,6 +1244,8 @@
         ; These menus replace select_default rather than navigating to a
         ; file. Keep their original options intact for gallery forwarding.
         (if (>= op 4) (set_flag l spec "_ship_skip_navigation" true))
+        (if (== op 5) (set_text l spec "_ship_no_selection" "print"))
+        (if (== op 6) (set_text l spec "_ship_no_selection" "builtin.builtin"))
         (let order (sorter l opts config (== op 3)))
         (NativePicker.assign l spec "sorter" order)
         (preview l opts config op spec)

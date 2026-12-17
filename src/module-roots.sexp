@@ -19,6 +19,7 @@
       (let _ (ship_cb_native_buffer_attach l))
       (let _ (ship_cb_native_editor_color_preview l))
       (let _ (ship_cb_native_editor_color_restore l))
+      (let _ (ship_cb_native_editor_color_complete l))
       (let _ (ship_cb_native_public_files l))
       (let _ (luaopen_telescope_health l))
       (let _ (ship_cb_native_health l))

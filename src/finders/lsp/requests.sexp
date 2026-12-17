@@ -114,7 +114,7 @@
       (do
         (let base (LuaApi.top l))
         (let op (int_field l session "op"))
-        (let method (if (>= op 8) "textDocument/prepareCallHierarchy" (ls_method op)))
+        (let method (ls_method op))
         (pipe_api l "lsp" "get_clients")
         (LuaApi.table l 0 1)
         (finder_copy l (LuaApi.top l) session "bufnr")
@@ -144,7 +144,7 @@
                 (set count (+ count 1))
                 (put l round count)))
             (set_top l all)))
-        (if (== count 0)
+        (if (&& (== count 0) (!= op 7))
           (ls_message l 0 (if (== n 0) "no client attached"
                              (++ "server does not support " method)) "INFO"))
         (set_top l base)
@@ -180,20 +180,25 @@
                 (ls_request l session round (LuaApi.top l) 0)
                 (set_top l round)))))
         (set_top l base)))
-    (fn ls_response_error ((l Std.Foreign.C.VoidPtr) (session Int) (err Int))
+    (fn ls_response_error ((l Std.Foreign.C.VoidPtr) (session Int) (job Int) (err Int))
       (returns Unit) (errors :finder_callback)
       (do
         (let op (int_field l session "op"))
         (let reason (if (check_table l err) (ls_text l err "message") (LuaApi.text l err)))
         (assign l session "error" err)
-        (ls_message l op (++ (++ (ls_method op) " : ") reason) "ERROR")))
+        (if (< op 5) (ls_message l op (++ (++ (ls_method op) " : ") reason) "ERROR")
+          (if (== op 5) (ls_notify l "lsp.document_symbols" reason "ERROR")
+            (if (< op 8) (ls_notify l "lsp.workspace_symbols" reason "ERROR")
+              (if (&& (!= job 0) (bool_field l job "prepare"))
+                (ls_notify l "lsp.calls" reason "ERROR")
+                (ls_notify l "lsp.call_hierarchy" (++ (++ (ls_title op) ": ") reason) "ERROR")))))))
     (fn ls_handle_reply ((l Std.Foreign.C.VoidPtr) (session Int) (round Int) (job Int))
       (returns Bool) (errors :finder_callback)
       (do
         (let err (ls_field l job "err"))
         (let result (ls_field l job "result"))
         (if (at_bool l err)
-          (do (ls_response_error l session err) true)
+          (do (ls_response_error l session job err) true)
           (if (Std.Bool.not (check_table l result)) true
             (if (bool_field l job "prepare")
               (do
@@ -215,7 +220,7 @@
                 ((error :finder_callback)
                   (do
                     (let err (LuaApi.top l))
-                    (ls_response_error l session err)
+                    (ls_response_error l session -10007 err)
                     true))))
             (if (&& finished (ls_live l -10006))
               (do

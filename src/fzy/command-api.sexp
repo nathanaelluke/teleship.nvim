@@ -264,68 +264,77 @@
     (fn push_hex ((l Std.Foreign.C.VoidPtr) (encoded String)) (returns Unit)
       (LuaApi.Raw.lua_pushlstring l (entry_bytes encoded)))
 
-    (fn unpack_number ((l Std.Foreign.C.VoidPtr) (token String) (radix Int)) (returns Unit) (errors :callback)
-      (do
-        (LuaSafe.get_field l -10002 "tonumber")
-        (let prefix (match radix (8 "o") (2 "b") (_ "n")))
-        (LuaApi.push l (Std.String.trim_prefix token (~prefix prefix)))
-        (if (== radix 10) (LuaSafe.invoke l 1 1)
-          (do (NativePicker.push_int l radix) (LuaSafe.invoke l 2 1)))))
-
-    ; Tokens are emitted by the closed literal grammar, not accepted as
-    ; executable text. The parser limits nesting; reserve stack before use.
-    (fn unpack_value ((l Std.Foreign.C.VoidPtr) (tokens (Std.Array String)) (offset Int))
-      (returns Int) (errors :callback)
-      (do
-        (if (>= offset (Std.Array.len tokens)) (LuaSafe.bad l "missing command token"))
-        (let item (Std.Array.at tokens offset))
-        (let (mut next) (+ offset 1))
-        (match item
-          ("["
-            (do
-              (LuaApi.table l 0 0)
-              (let slot (LuaApi.top l))
-              (while (&& (< next (Std.Array.len tokens)) (!= (Std.Array.at tokens next) "]"))
-                (do
-                  (set next (unpack_value l tokens next))
-                  (if (NativePicker.bad_key l -1) (LuaSafe.bad l "invalid command table key"))
-                  (set next (unpack_value l tokens next))
-                  (NativePicker.key_set l slot)))
-              (set next (+ next 1))))
-          ("t" (LuaApi.boolean l true))
-          ("f" (LuaApi.boolean l false))
-          ("z" (LuaApi.Raw.lua_pushnil l))
-          ("d" (do
-            (LuaSafe.get_field l -10002 "vim")
-            (LuaSafe.get_field l -1 "empty_dict")
-            (NativePicker.erase l -2)
-            (LuaSafe.invoke l 0 1)))
-          ("v" (do
-            (LuaSafe.get_field l -10002 "vim")
-            (LuaSafe.get_field l -1 "NIL")
-            (NativePicker.erase l -2)))
-          (_ (match (entry_chr (Std.String.to_bytes item) 0)
-            (115 (push_hex l (Std.String.trim_prefix item (~prefix "s"))))
-            (110 (unpack_number l item 10))
-            (98 (unpack_number l item 2))
-            (111 (unpack_number l item 8))
-            (_ (LuaSafe.bad l "invalid command token")))))
-        next))
-
     (fn policy ((l Std.Foreign.C.VoidPtr) (config Int) (key Int)) (returns String) (errors :callback)
       (do
         (LuaSafe.copy l key)
         (NativePicker.key_get l -10004)
-        (let registered (NativePicker.at_bool l -1))
+        (let registered (|| (NativePicker.at_bool l -1)
+          (&& (== (LuaApi.type_at l key) 4)
+              (match (LuaApi.text l key)
+                ("find_command" true) ("vimgrep_arguments" true) ("sections" true)
+                ("search_dirs" true) ("symbols" true) ("ignore_symbols" true) (_ false)))))
         (LuaApi.pop l 1)
         (if registered "split"
-          (do
-            (LuaSafe.get_field l config (LuaApi.text l key))
-            (let kind (LuaApi.type_at l -1))
-            (LuaApi.pop l 1)
-            (match kind (1 "boolean") (3 "number") (4 "string") (5 "table") (_ "nil"))))))
+          (if (!= (LuaApi.type_at l key) 4) "nil"
+            (do
+              (LuaSafe.get_field l config (LuaApi.text l key))
+              (let kind (LuaApi.type_at l -1))
+              (LuaApi.pop l 1)
+              (match kind
+                (0 "nil") (1 "boolean") (3 "number") (4 "string") (5 "table")
+                (6 "function") (8 "thread") (_ "userdata")))))))
 
-    (fn convert ((l Std.Foreign.C.VoidPtr) (options Int) (ex Bool)) (returns Unit) (errors :callback)
+    (fn global_call ((l Std.Foreign.C.VoidPtr) (name String) (value Int)) (returns Unit) (errors :callback)
+      (do
+        (LuaSafe.get_field l -10002 name)
+        (LuaSafe.copy l value)
+        (LuaSafe.invoke l 1 1)))
+
+    ; _switch.table: pcall(vim.fn.eval, val), then loadstring("return " .. val)
+    ; whose result is kept only when it is a table. Leaves the result pushed.
+    (fn table_switch ((l Std.Foreign.C.VoidPtr) (value Int)) (returns Unit) (errors :callback)
+      (do
+        (LuaSafe.get_field l -10002 "vim")
+        (LuaSafe.get_field l -1 "fn")
+        (LuaSafe.get_field l -1 "eval")
+        (NativePicker.erase l -2)
+        (NativePicker.erase l -2)
+        (LuaSafe.copy l value)
+        (if (Std.Bool.not (LuaApi.call l 1 1))
+          (do
+            (LuaApi.pop l 1)
+            (let kind (LuaApi.type_at l value))
+            (if (Std.Bool.not (|| (== kind 3) (== kind 4)))
+              (LuaSafe.bad l
+                (++ "attempt to concatenate local 'val' (a "
+                  (++ (match kind (0 "nil") (1 "boolean") (5 "table") (6 "function") (8 "thread") (_ "userdata"))
+                    " value)"))))
+            (LuaSafe.get_field l -10002 "loadstring")
+            (LuaApi.push l "return ")
+            (LuaSafe.copy l value)
+            (LuaApi.Raw.lua_concat l (LuaApi.c 2))
+            (LuaSafe.invoke l 1 2)
+            (if (!= (LuaApi.type_at l -1) 0)
+              (do (LuaApi.pop l 2) (LuaApi.Raw.lua_pushnil l))
+              (do
+                (LuaApi.pop l 1)
+                (if (== (LuaApi.type_at l -1) 0) ()
+                  (if (&& (LuaApi.call l 0 1) (== (LuaApi.type_at l -1) 5)) ()
+                    (do (LuaApi.pop l 1) (LuaApi.Raw.lua_pushnil l))))))))))
+
+    ; _switch.string: '""' and '"' become "", "true"/"false" booleans,
+    ; anything else stays as given. Leaves the result pushed.
+    (fn string_switch ((l Std.Foreign.C.VoidPtr) (value Int)) (returns Unit)
+      (if (!= (LuaApi.type_at l value) 4) (LuaSafe.copy l value)
+        (match (LuaApi.text l value)
+          ("\"\"" (LuaApi.push l ""))
+          ("\"" (LuaApi.push l ""))
+          ("true" (LuaApi.boolean l true))
+          ("false" (LuaApi.boolean l false))
+          (_ (LuaSafe.copy l value)))))
+
+    ; command.convert_user_opts, one option at a time and in pairs() order.
+    (fn convert ((l Std.Foreign.C.VoidPtr) (options Int)) (returns Unit) (errors :callback)
       (do
         (if (Std.Bool.not (NativePicker.check_table l options))
           (LuaSafe.bad l "expected a Telescope options table"))
@@ -334,17 +343,45 @@
         (while (NativePicker.advance l options)
           (do
             (let key (- (LuaApi.top l) 1))
-            (if (&& (== (LuaApi.type_at l -1) 4) (== (LuaApi.type_at l key) 4))
-              (do
-                (let encoded (hex l -1))
-                (let name (LuaApi.text l key))
-                (let kind (policy l config key))
-                (let text (TelescopeCommand.convert kind name encoded ex))
-                (let tokens (Std.String.split text (~on ":")))
-                (LuaSafe.copy l key)
-                (let after (unpack_value l tokens 0))
-                (if (!= after (Std.Array.len tokens)) (LuaSafe.bad l "excess command tokens"))
-                (NativePicker.key_set l options)))
+            (let value (LuaApi.top l))
+            (let kind (policy l config key))
+            (LuaSafe.copy l key)
+            (match kind
+              ("split" (do
+                (table_switch l value)
+                (if (== (LuaApi.type_at l -1) 0)
+                  (do
+                    (LuaApi.pop l 1)
+                    (LuaSafe.get_field l -10002 "vim")
+                    (LuaSafe.get_field l -1 "split")
+                    (NativePicker.erase l -2)
+                    (LuaSafe.copy l value)
+                    (LuaApi.push l ",")
+                    (LuaSafe.invoke l 2 1)))))
+              ("table" (table_switch l value))
+              ("boolean" (LuaApi.boolean l
+                (Std.Bool.not (&& (== (LuaApi.type_at l value) 4) (== (LuaApi.text l value) "false")))))
+              ("number" (global_call l "tonumber" value))
+              ("string" (string_switch l value))
+              ("nil" (do
+                (global_call l "tonumber" value)
+                (if (== (LuaApi.type_at l -1) 0)
+                  (do (LuaApi.pop l 1) (string_switch l value)))))
+              (other (do
+                (LuaSafe.get_field l -10002 "require")
+                (LuaApi.push l "telescope.utils")
+                (LuaSafe.invoke l 1 1)
+                (LuaSafe.get_field l -1 "notify")
+                (NativePicker.erase l -2)
+                (LuaApi.push l "command")
+                (LuaApi.table l 0 2)
+                (LuaApi.push l (++ "Type of '" (++ other "' does not match")))
+                (LuaSafe.set_field l -2 "msg")
+                (LuaApi.push l "WARN")
+                (LuaSafe.set_field l -2 "level")
+                (LuaSafe.invoke l 2 0)
+                (LuaSafe.bad l "attempt to call a nil value"))))
+            (NativePicker.key_set l options)
             (LuaApi.pop l 1)))
         (LuaApi.pop l 1)))
 
@@ -466,15 +503,10 @@
           (do
             (let exports (LuaApi.top l))
             (LuaSafe.get_field l exports subcommand)
-            (if (&& (== (LuaApi.type_at l -1) 0) (== name subcommand))
-              (do
-                (let alias (if (Std.String.contains name (~needle "-"))
-                  (Std.String.replace name (~from "-") (~to "_"))
-                  (Std.String.replace name (~from "_") (~to "-"))))
-                (if (!= name alias) (LuaSafe.get_field l exports alias))))
-            (if (NativePicker.check_callback l -1)
-              (call_picker l options)
-              (notify l (++ "Unknown Telescope extension command: " (++ name (++ " " subcommand)))))))))
+            ; extensions[cmd][extension_type](opts), with no name aliasing.
+            (if (== (LuaApi.type_at l -1) 0)
+              (do (LuaSafe.bad l "attempt to call field '?' (a nil value)") 0)
+              (call_picker l options))))))
 
     (fn apply_theme ((l Std.Foreign.C.VoidPtr) (theme String) (options Int)) (returns Int) (errors :callback)
       (if (== theme "") options
@@ -483,16 +515,16 @@
           (LuaSafe.get_field l themes theme)
           (if (Std.Bool.not (NativePicker.at_bool l -1))
             (do (LuaApi.pop l 1) (LuaSafe.get_field l themes (++ "get_" theme))))
-          (if (NativePicker.check_callback l -1)
+          (if (!= (LuaApi.type_at l -1) 0)
             (do
               (LuaSafe.copy l options)
               (LuaSafe.invoke l 1 1)
               (LuaApi.top l))
             (do
-              (LuaSafe.bad l (++ "Unknown Telescope theme: " theme))
+              (LuaSafe.bad l "attempt to call local 'func' (a nil value)")
               options)))))
 
-    (fn route ((l Std.Foreign.C.VoidPtr) (name String) (payload String) (ex Bool)) (returns Int) (errors :callback)
+    (fn route ((l Std.Foreign.C.VoidPtr) (name String) (payload String)) (returns Int) (errors :callback)
       (do
         (LuaApi.table l 0 0)
         (let opts (LuaApi.top l))
@@ -506,7 +538,7 @@
                 (do (set first false) (set theme (entry_text k)) (set subcommand (entry_text v)))
                 (do (push_hex l k) (push_hex l v) (NativePicker.key_set l opts))))
             (_ (LuaSafe.bad l "invalid Telescope option record"))))
-        (convert l opts ex)
+        (convert l opts)
         (let options (apply_theme l theme opts))
         (if (== subcommand "")
           (do
@@ -519,12 +551,9 @@
     (fn run_command ((l Std.Foreign.C.VoidPtr) (ex Bool)) (returns Int) (errors :callback)
       (do
         (let (mut cmd) "builtin")
-        (let (mut source) "")
         (let args (Std.Array.Buf.new))
         (if ex
           (do
-            (LuaSafe.get_field l 1 "args")
-            (set source (hex l -1))
             (let fields (LuaSafe.result l 1 "fargs"))
             (if (Std.Bool.not (NativePicker.check_table l fields))
               (LuaSafe.bad l "expected a user command with fargs"))
@@ -542,12 +571,9 @@
               (let (mut i) 2)
               (while (&& (<= i (LuaApi.top l)) (> (LuaApi.type_at l i) 0))
                 (do (Std.Array.Buf.push args (hex l i)) (set i (+ i 1)))))))
+        ; Upstream passes unpack(opts.fargs) to load_command unchanged.
         (let words (Std.Array.Buf.freeze args))
-        (if ex
-          (match (TelescopeCommand.ex_args source words)
-            ((error :pipe) (notify l "Telescope does not execute trailing Ex commands"))
-            (joined (route l cmd (TelescopeCommand.arguments joined true) true)))
-          (route l cmd (TelescopeCommand.arguments words false) false))))
+        (route l cmd (TelescopeCommand.arguments words))))
 
     ; The upstream plugin keeps its Ex callbacks private. This per-VM
     ; record is replaced on module reload. Its key is never returned on the
@@ -599,7 +625,7 @@
         (if (== (LuaApi.integer (LuaApi.Raw.lua_checkstack l (LuaApi.c 192))) 0)
           (LuaSafe.bad l "insufficient Lua stack for Telescope command"))
         (match (NativePicker.at_int l -10003)
-          (1 (do (convert l 1 false) 0))
+          (1 (do (convert l 1) 0))
           (2 (do
             (if (!= (LuaApi.type_at l 1) 4) (LuaSafe.bad l "expected keyword name"))
             (LuaSafe.copy l 1)

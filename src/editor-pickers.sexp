@@ -61,7 +61,7 @@
         ("colorscheme" (NativeEditor.colors s opts))
         ("help_tags" (NativeEditor.help s opts))
         ("planets" (NativeEditor.planets s opts))
-        ("reloader" (NativeEditor.packages s))
+        ("reloader" (NativeEditor.packages s opts))
         ("command_history" (NativeEditor.history s opts ":"))
         ("search_history" (NativeEditor.history s opts "/"))
         (_ (error (:preview "Unknown native editor picker")))))
@@ -288,6 +288,26 @@
             (apply_color s name)))
         (if (== (LuaApi.type_at s -10004) 6)
           (do (PV.duplicate s -10004) (PV.duplicate s 1) (PV.call s 1 0)))))
+    ; telescope's colorscheme on_complete: warn when a sort leaves nothing
+    ; selected, and with enable_preview apply the selection. Upvalue 1 is
+    ; the preview snapshot (nil without preview).
+    (fn color_complete ((s Std.Foreign.C.VoidPtr)) (returns Unit) (errors (:preview String))
+      (do
+        (let state (require_module s "telescope.actions.state"))
+        (LuaApi.get_field s state "get_selected_entry")
+        (PV.call s 0 1)
+        (if (== (LuaApi.type_at s -1) 0)
+          (do
+            (let utils (require_module s "telescope.utils"))
+            (LuaApi.get_field s utils "__warn_no_selection")
+            (LuaApi.push s "builtin.colorscheme")
+            (PV.call s 1 0))
+          (if (== (LuaApi.type_at s -10003) 5)
+            (do
+              (row_field s -1 "value")
+              (let name (LuaApi.text s -1))
+              (apply_color s name)
+              (NativeEditor.put_bool s -10003 "changed" true))))))
     (fn launch ((s Std.Foreign.C.VoidPtr) (kind String) (opts Int) (rows Int))
       (returns Int) (errors (:preview String))
       (do
@@ -308,6 +328,24 @@
               (LuaApi.set_field s defaults "attach_mappings")))
           ("oldfiles" (NativeEditor.put_bool s defaults "__locations_input" true))
           (_ (do
+            ; telescope's replaced select_default warns under its own name.
+            (FilePane.put_text s defaults "_ship_no_selection"
+              (match kind
+                ("command_history" "actions.set_command_line")
+                ("search_history" "actions.set_search_line")
+                (_ (++ "builtin." kind))))
+            (if (== kind "colorscheme")
+              (do
+                (LuaApi.table s 1 0)
+                (NativeConfig.get_raw s opts "on_selection_changed")
+                (if (&& (== (LuaApi.type_at s -1) 6) (NativeTelescope.truth s opts "enable_preview" false))
+                  (do
+                    (let _ (LuaApi.Raw.lua_getupvalue s (LuaApi.c -1) (LuaApi.c 1)))
+                    (PV.remove s -2))
+                  (do (LuaApi.pop s 1) (LuaApi.Raw.lua_pushnil s)))
+                (LuaApi.Raw.lua_pushcclosure s (LuaApi.callback s "ship_cb_native_editor_color_complete") (LuaApi.c 1))
+                (PV.put s -2 1)
+                (LuaApi.set_field s defaults "on_complete")))
             (LuaApi.push s kind)
             (NativeConfig.get_raw s opts "bufnr")
             (let chosen (PV.num s -1))
@@ -484,7 +522,7 @@
               (row_field s 1 "display")
               (let planet (LuaApi.text s -1))
               (LuaApi.pop s 1)
-              (PV.vim s "notify")
+              (LuaApi.get_field s -10002 "print")
               (LuaApi.push s (++ "Enjoy astronomy! You viewed: " planet))
               (PV.call s 1 0)))
           ("colorscheme"
@@ -554,6 +592,8 @@
       ((error (:preview message)) (PV.failure s message))))
   (fn ship_cb_native_editor_color_preview ((s Std.Foreign.C.VoidPtr)) (returns Int)
     (match (NativeEditorPicker.color_preview s) (_ 0) ((error (:preview message)) (PV.failure s message))))
+  (fn ship_cb_native_editor_color_complete ((s Std.Foreign.C.VoidPtr)) (returns Int)
+    (match (NativeEditorPicker.color_complete s) (_ 0) ((error (:preview message)) (PV.failure s message))))
   (fn ship_cb_native_editor_color_restore ((s Std.Foreign.C.VoidPtr)) (returns Int)
     (match (NativeEditorPicker.color_restore s) (_ 0) ((error (:preview message)) (PV.failure s message))))
   (fn ship_cb_native_editor_pick ((s Std.Foreign.C.VoidPtr)) (returns Int)

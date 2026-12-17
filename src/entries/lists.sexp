@@ -206,6 +206,7 @@
       (let mark (em_top l))
       (em_closure l 6 opts 0)
       (em_store_top l settings "on_select")
+      (em_hset l settings "_ship_no_selection" (Std.Bytes.to_hex "error"))
       (em_closure l 7 opts 0)
       (em_store_top l settings "attach_mappings")
       (let make (el_require l "telescope.make_entry"))

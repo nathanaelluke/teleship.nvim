@@ -5,13 +5,31 @@ local t=require("telescope")
 t.setup({defaults={initial_mode="normal"}})
 require("telescope.config")
 require("telescope.finders")
-package.loaded["telescope.__unbacked_module_audit"]={}
 local sources=require("telescope._editor_sources")
-local names=sources.packages()
-assert(vim.tbl_contains(names,"telescope"))
-assert(vim.tbl_contains(names,"telescope.config"))
-assert(vim.tbl_contains(names,"telescope.finders"))
-assert(not vim.tbl_contains(names,"telescope.__unbacked_module_audit"))
+-- A module on package.path, the only kind upstream's reloader keeps.
+local dir=vim.fn.tempname()
+vim.fn.mkdir(dir,"p")
+vim.fn.writefile({"return {}"},dir.."/teleship_reload_probe.lua")
+package.path=dir.."/?.lua;"..package.path
+require("teleship_reload_probe")
+package.loaded["_teleship_hidden"]={}
+-- builtin.reloader's filter, removal-while-iterating included.
+local function upstream()
+  local list=vim.tbl_keys(package.loaded)
+  local width=0
+  for index,name in pairs(list) do
+    if type(require(name))~="table" or name:sub(1,1)=="_" or package.searchpath(name,package.path)==nil then
+      table.remove(list,index)
+    elseif #name>width then width=#name end
+  end
+  return list,width
+end
+local want,width=upstream()
+local opts={}
+local names=sources.packages(opts)
+assert(vim.deep_equal(names,want),vim.inspect({names,want}))
+assert(opts.column_len==width)
+assert(vim.tbl_contains(names,"teleship_reload_probe"))
 local state=require("telescope.actions.state")
 for _,name in ipairs({"TelescopePrompt","TelescopeResults"}) do
   require("telescope.builtin").filetypes({default_text=name,previewer=false})
@@ -22,4 +40,4 @@ for _,name in ipairs({"TelescopePrompt","TelescopeResults"}) do
   end,10),name)
   p:close()
 end
-print("PASS: native filetype and reloader pickers list their own binary runtime's filetypes and modules")
+print("PASS: native filetype picker and reloader filter matching builtin.reloader")

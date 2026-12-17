@@ -24,31 +24,39 @@
               (set i (+ i (if (== c 92) 2 1))))))
         (if found i -1)))
 
-    ; The first extension can be a bare short kind, a full kind
-    ; (--fields=+K), or kind:<name> (--fields=+Kz). Tab boundaries
-    ; matter because type signatures may contain spaces and colons.
+    ; telescope reads the kind as string.match(fields, "kind:(%S+)"): the
+    ; first "kind:" anywhere in the extension fields followed by at least
+    ; one non-space byte. A bare short kind is not shown. The source line
+    ; hint is our own and only steers the jump.
+    (fn space ((c Int)) (returns Bool) (|| (== c 32) (&& (>= c 9) (<= c 13))))
     (fn extensions ((line Std.Bytes) (start Int)) (returns String)
       (do
         (let n (Std.Bytes.len line))
         (let (mut kind) "")
-        (let (mut bare) "")
+        (let (mut found) false)
+        (let (mut i) start)
+        (while (&& (Std.Bool.not found) (< (+ i 5) n))
+          (do
+            (if (&& (== (entry_chr line i) 107) (== (entry_chr line (+ i 1)) 105)
+                    (== (entry_chr line (+ i 2)) 110) (== (entry_chr line (+ i 3)) 100)
+                    (== (entry_chr line (+ i 4)) 58) (Std.Bool.not (space (entry_chr line (+ i 5)))))
+              (do
+                (let (mut stop) (+ i 5))
+                (while (&& (< stop n) (Std.Bool.not (space (entry_chr line stop)))) (set stop (+ stop 1)))
+                (set kind (entry_sub line (+ i 5) stop))
+                (set found true)))
+            (set i (+ i 1))))
         (let (mut source) "")
         (let first (entry_skip_spaces line start))
-        (let (mut i) first)
+        (set i first)
         (while (< i n)
           (do
             (let stop (stop_at line i 9))
-            (if (&& (== i first) (>= (stop_at line i 58) stop))
-              (set bare (entry_sub line i stop)))
-            (if (> (- stop i) 5)
-              (do
-                (let prefix (entry_sub line i (+ i 5)))
-                (if (&& (== kind "") (== prefix "6b696e643a"))
-                  (set kind (entry_sub line (+ i 5) stop)))
-                (if (&& (== prefix "6c696e653a") (== (entry_digit_end line (+ i 5)) stop))
-                  (set source (entry_decimal line (+ i 5) stop)))))
+            (if (&& (> (- stop i) 5) (== (entry_sub line i (+ i 5)) "6c696e653a")
+                    (== (entry_digit_end line (+ i 5)) stop))
+              (set source (entry_decimal line (+ i 5) stop)))
             (set i (entry_skip_spaces line (+ stop 1)))))
-        (Std.String.join [kind bare source] (~sep ":"))))
+        (Std.String.join [kind "" source] (~sep ":"))))
 
     ; Universal Ctags combineV2 prepends a line address to a literal
     ; pattern, e.g. 12;/^function f()$/;". Do not interpret arbitrary Ex.
@@ -61,6 +69,10 @@
                          (|| (== after 47) (== after 63))))
         (let pos (if combined (+ digits 1) start))
         (let delimiter (entry_chr line pos))
+        ; telescope's search-pattern match needs the pattern right after the
+        ; file; "12;/pat/" falls through to its line-number pattern.
+        (if combined
+          (Std.String.join [(entry_decimal line start digits) "" "" "" "n" "" "0"] (~sep ":"))
         (if (|| (== delimiter 47) (== delimiter 63))
           (do
             (let end (close_search line (+ pos 1) delimiter))
@@ -69,9 +81,8 @@
                 (let body (+ pos 1))
                 (let first (if (== (entry_chr line body) 94) (+ body 1) body))
                 (let text (if (== (entry_chr line first) 9) (+ first 1) first))
-                (let lnum (if combined (entry_decimal line start digits) "1"))
                 (Std.String.join
-                  [lnum (extensions line (+ end 3)) (if (== delimiter 47) "/" "?")
+                  ["1" (extensions line (+ end 3)) (if (== delimiter 47) "/" "?")
                    (entry_sub line body end) (Std.Int.to_string (- text body))]
                   (~sep ":")))))
           (if (|| (== digits start)
@@ -79,10 +90,9 @@
                     (Std.Bool.not (&& (== (entry_chr line digits) 59) (== after 34)))))
             "-"
             (do
-              (let ext (if (== (entry_chr line digits) 59) (+ digits 2) digits))
               (Std.String.join
-                [(entry_decimal line start digits) (extensions line ext) "n" "" "0"]
-                (~sep ":")))))))
+                [(entry_decimal line start digits) "" "" "" "n" "" "0"]
+                (~sep ":"))))))))
 
     (fn nibble ((c Int)) (returns Int)
       (if (&& (>= c 48) (<= c 57)) (- c 48)
@@ -206,38 +216,6 @@
                     (Std.String.Buf.push_str out (hex kind))))))))
         (Std.String.Buf.freeze out)))
 
-    ; Hosts without a locals query can still use the parsers shipped with
-    ; Neovim. Installed language queries take precedence over these defaults.
-    (fn fallback ((language String)) (returns String)
-      (match language
-        ("lua" (Std.String.join
-          ["(function_declaration name: (_) @local.definition.function)"
-           "(parameters name: (identifier) @local.definition.parameter)"
-           "(variable_declaration (assignment_statement (variable_list name: (identifier) @local.definition.variable)))"
-           "(variable_declaration (variable_list name: (identifier) @local.definition.variable))"
-           "(for_numeric_clause name: (identifier) @local.definition.variable)"
-           "(for_generic_clause (variable_list name: (identifier) @local.definition.variable))"]
-          (~sep "\n")))
-        ("c" (Std.String.join
-          ["(function_declarator declarator: (identifier) @local.definition.function)"
-           "(type_definition declarator: (type_identifier) @local.definition.type)"
-           "(struct_specifier name: (type_identifier) @local.definition.struct)"
-           "(field_declaration declarator: (field_identifier) @local.definition.field)"
-           "(enum_specifier name: (type_identifier) @local.definition.enum)"
-           "(enumerator name: (identifier) @local.definition.constant)"
-           "(parameter_declaration declarator: (identifier) @local.definition.parameter)"
-           "(parameter_declaration declarator: (pointer_declarator declarator: (identifier) @local.definition.parameter))"
-           "(declaration declarator: (identifier) @local.definition.variable)"
-           "(init_declarator declarator: (identifier) @local.definition.variable)"]
-          (~sep "\n")))
-        ("vim" (Std.String.join
-          ["(function_declaration name: (_) @local.definition.function)"
-           "(parameters (identifier) @local.definition.parameter)"
-           "(let_statement . (_) @local.definition.variable)"]
-          (~sep "\n")))
-        ("markdown" "(atx_heading heading_content: (inline) @local.definition.heading)")
-        (_ "")))
-
     ; For JSON files exceeding one frame, identify a complete sequence of
     ; elements at a top-level comma. Ignore commas in nested arrays and quoted
     ; strings; the JSON reader still validates every emitted chunk.
@@ -312,10 +290,6 @@
               (++ "ok\t" (TelescopeTags.definitions mode filter labels))
               "err\tinvalid definition labels"))
           (_ "err\tinvalid definition arguments")))
-      ("query"
-        (match fields
-          ([lang] (++ "ok\t" (TelescopeTags.hex (TelescopeTags.fallback lang))))
-          (_ "err\tinvalid fallback query")))
       ("boundary"
         (match fields
           ([raw] (if (Std.Bytes.is_hex raw)

@@ -2,7 +2,7 @@
 ; the client encoding associated with a direct jump's original LocationLink.
 (in NativePicker
   (add
-    (fn ls_keep ((l Std.Foreign.C.VoidPtr) (session Int) (row Int) (patterns Int) (seen Int)
+    (fn ls_keep ((l Std.Foreign.C.VoidPtr) (session Int) (row Int) (patterns Int)
                  (drop_current Bool)) (returns Bool) (errors :finder_callback)
       (do
         (let base (LuaApi.top l))
@@ -27,27 +27,6 @@
                 (finder_call l 2 1)
                 (if (at_bool l -1) (set keep false))
                 (LuaApi.pop l 2)))))
-        (if keep
-          (do
-            (LuaApi.get_field l -10002 "table")
-            (LuaApi.get_field l -1 "concat")
-            (LuaApi.table l 4 0)
-            (let parts (LuaApi.top l))
-            (push_value l file)
-            (put l parts 1)
-            (finder_get l row "lnum")
-            (put l parts 2)
-            (finder_get l row "col")
-            (put l parts 3)
-            (finder_get l row "text")
-            (put l parts 4)
-            (LuaApi.push l "\0")
-            (finder_call l 2 1)
-            (push_value l -1)
-            (key_get l seen)
-            (set keep (Std.Bool.not (at_bool l -1)))
-            (LuaApi.pop l 1)
-            (if keep (do (LuaApi.boolean l true) (key_set l seen)))))
         (set_top l base)
         keep))
     (fn ls_merge ((l Std.Foreign.C.VoidPtr) (session Int) (round Int)) (returns Int)
@@ -58,8 +37,8 @@
         (let dest (LuaApi.top l))
         (let opts (ls_field l session "opts"))
         (let drop (&& (== op 1) (Std.Bool.not (ls_flag l opts "include_current_line" false))))
-        (let patterns (ls_field l session "file_ignore_patterns"))
-        (LuaApi.table l 0 16)
+        ; Only the location requests apply file_ignore_patterns upstream.
+        (let patterns (if (<= op 4) (ls_field l session "file_ignore_patterns") (do (LuaApi.Raw.lua_pushnil l) (LuaApi.top l))))
         (let seen (LuaApi.top l))
         (let (mut total) 0)
         (let (mut i) 0)
@@ -79,14 +58,14 @@
                     (set j (+ j 1))
                     (at l bucket j)
                     (let row (LuaApi.top l))
-                    (if (ls_keep l session row patterns seen drop)
+                    (if (ls_keep l session row patterns drop)
                       (do
                         (if (== total 0) (finder_copy l round job "encoding"))
                         (set total (+ total 1))
                         (put l dest total))
                       (LuaApi.pop l 1))))))
             (set_top l seen)))
-        (if (&& (ls_symbols op) (> total 0))
+        (if (&& (ls_symbols op) (|| (> total 0) (== op 6)))
           (do
             (finder_set_flag l round "filtered_symbols" true)
             (history_action_func l "telescope.utils" "filter_symbols")
@@ -224,9 +203,12 @@
           (if (== n 0)
             (do
               (finder_set_flag l session "closed" true)
-              (if (&& (&& (< op 8) (> (length l round) 0))
-                      (Std.Bool.not (|| (bool_field l session "error") (bool_field l round "filtered_symbols"))))
-                (ls_message l op (++ (++ "No " (ls_title op)) " found") "INFO")))
+              (if (&& (> (length l round) 0)
+                      (|| (< op 5)
+                          (&& (== op 5)
+                              (Std.Bool.not (|| (bool_field l session "error") (bool_field l round "filtered_symbols"))))))
+                (ls_message l op (if (== op 5) "No results from textDocument/documentSymbol"
+                                   (++ (++ "No " (ls_title op)) " found")) "INFO")))
             (if (&& (&& (< op 5) (== n 1)) (!= kind "never"))
               (ls_jump l session round items kind)
               (ls_mount l session items))))))
@@ -238,7 +220,7 @@
           (_ ())
           ((error :finder_callback)
             (do
-              (ls_response_error l session (LuaApi.top l))
+              (ls_response_error l session 0 (LuaApi.top l))
               (if (&& (ls_live l round)
                     (&& (bool_field l round "done") (Std.Bool.not (bool_field l round "notified"))))
                 (do

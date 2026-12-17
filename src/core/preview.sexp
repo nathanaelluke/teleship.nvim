@@ -259,8 +259,6 @@
             ("git_stash_diff" (tuple "diff" [(hex "stash") (hex "show") (hex "-p") value]))
             ("git_commit_diff_to_parent"
               (tuple "diff" (Std.Array.append [(hex "diff") (++ value (hex "^!"))] path)))
-            ("git_commit_patch"
-              (tuple "diff" (Std.Array.append [(hex "show") (hex "--format=") (hex "--root") value] path)))
             ("git_commit_diff_to_head"
               (tuple "diff" (Std.Array.append [(hex "diff") (hex "--cached") value] path)))
             ("git_commit_diff_as_was"
@@ -729,9 +727,7 @@
           (csv [(plus page "2f" section) (hex "man") (path_arg section) (path_arg page)
             (hex (if (flag col) "col" "cat")) (if (flag col) (hex "-bx") "")]))
         ((tuple "git_readonly" [kind value file status gitdir toplevel])
-          ; With no parents, diff SHA^! silently compares the root against
-          ; the working tree. show --root --format= always means its patch.
-          (readonly kind (git (if (== kind "git_commit_diff_to_parent") "git_commit_patch" kind)
+          (readonly kind (git kind
             (path_arg value) (path_arg file) (text status) (path_arg gitdir) (path_arg toplevel))))
         ((tuple "route" [kind index live path])
           (route (text kind) (integer index) (flag live) (flag path)))

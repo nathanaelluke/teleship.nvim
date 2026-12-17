@@ -41,10 +41,13 @@
         n))
     (fn ls_message ((l Std.Foreign.C.VoidPtr) (op Int) (msg String) (level String))
       (returns Unit) (errors :finder_callback)
+      (ls_notify l (if (== op 0) "builtin.lsp_*"
+                     (++ "builtin.lsp_" (Std.Array.at (ls_names) (- op 1)))) msg level))
+    (fn ls_notify ((l Std.Foreign.C.VoidPtr) (title String) (msg String) (level String))
+      (returns Unit) (errors :finder_callback)
       (do
         (history_action_func l "telescope.utils" "notify")
-        (LuaApi.push l (if (== op 0) "builtin.lsp_*"
-                          (++ "builtin.lsp_" (Std.Array.at (ls_names) (- op 1)))))
+        (LuaApi.push l title)
         (LuaApi.table l 0 2)
         (LuaApi.push l msg)
         (LuaApi.set_field l -2 "msg")
@@ -57,14 +60,18 @@
       (errors :finder_callback)
       (do
         (let base (LuaApi.top l))
-        (let (mut win) (ls_number l 1 "winnr"))
+        ; Workspace symbols and call hierarchy always use the current
+        ; window upstream; only the position requests honour opts.winnr.
+        (let (mut win) (if (>= op 6) 0 (ls_number l 1 "winnr")))
         (if (== win 0)
           (do
             (pipe_api l "api" "nvim_get_current_win")
             (finder_call l 0 1)
             (set win (at_int l -1))))
         (let (mut buf) (ls_number l 1 "bufnr"))
-        (if (== buf 0)
+        ; An explicit bufnr=0 for the dynamic search is resolved upstream
+        ; only when each request is sent, from inside the prompt buffer.
+        (if (&& (== buf 0) (Std.Bool.not (&& (== op 7) (finder_flag l 1 "bufnr"))))
           (do
             (pipe_api l "api" "nvim_win_get_buf")
             (push_int l win)
@@ -75,8 +82,7 @@
         (set_number l session "winnr" win)
         (set_number l session "bufnr" buf)
         (assign l session "opts" 1)
-        (push_int l win)
-        (history_action_write l 1 "winnr" -1)
+        (if (< op 6) (do (push_int l win) (history_action_write l 1 "winnr" -1)))
         (push_int l buf)
         (history_action_write l 1 "bufnr" -1)
         (pipe_api l "api" "nvim_buf_get_name")

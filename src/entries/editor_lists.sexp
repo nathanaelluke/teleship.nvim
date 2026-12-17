@@ -242,18 +242,15 @@
           (em_vim l "fn" "inputrestore")
           (em_call l 0 0)
           (if (Std.Bool.not ok) (error :entry_callback))
+          ; As telescope: setreg with the name as shown (so an uppercase
+          ; register appends) and only the entry's content changes.
           (if (&& (== (em_kind l result) 4) (!= old (em_hex l result)))
             (do
-              ; Uppercase register names append in setreg(). Editing replaces
-              ; the entire value the user just reviewed, never appends to it.
               (em_vim l "fn" "setreg")
-              (LuaApi.push l (Std.String.to_ascii_lowercase name))
+              (LuaApi.push l name)
               (em_dup l result)
               (em_call l 2 1)
-              (if (== (em_int l -1) 0)
-                (do
-                  (em_copy l row "content" result)
-                  (em_hset l row "ordinal" (++ (Std.Bytes.to_hex (++ name " ")) (em_hex l result)))))))))
+              (em_copy l row "content" result)))))
       0))
   (fn ee_option_escape ((value String)) (returns String)
     (do
@@ -417,7 +414,8 @@
                (em_boolean l settings "push_tagstack_on_edit" true)))
         (2 (do (em_closure l 7 opts 0) (em_store_top l settings "attach_mappings")))
         (5 (do (em_closure l 8 opts 0) (em_store_top l settings "attach_mappings")))
-        (6 (do (em_closure l 9 opts ctx) (em_store_top l settings "on_select")))
+        (6 (do (em_closure l 9 opts ctx) (em_store_top l settings "on_select")
+               (em_hset l settings "_ship_no_selection" (Std.Bytes.to_hex "builtin.spell_suggest"))))
         (_ ()))
       (el_find l opts settings)))
   (fn ee_open ((l Std.Foreign.C.VoidPtr) (kind Int)) (returns Int)

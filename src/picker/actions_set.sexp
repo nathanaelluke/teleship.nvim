@@ -30,9 +30,14 @@
         (api l "get_mode") (S.invoke l 0 1)
         (let normal (== (field_string l (A.top l) "mode") "n"))
         (let multiplier (if (&& normal (> n 0)) n 1))
-        (push_int l (* (at_int l 2) multiplier))
-        (method_if l picker "move_selection" [(A.top l)])
-        0))
+        ; telescope indexes get_current_picker(prompt_bufnr) directly, so
+        ; moving in a picker that has closed is an error there too.
+        (if (Std.Bool.not (check_table l picker))
+          (failure l "attempt to index a nil value")
+          (do
+            (push_int l (* (at_int l 2) multiplier))
+            (method_if l picker "move_selection" [(A.top l)])
+            0))))
     (fn action_scroll ((l L) (picker Int) (preview Bool) (horizontal Bool))
         (returns Int) (errors :callback)
       (do
@@ -250,14 +255,39 @@
         (if (> target 0)
           (do (open_edit l target picker command) (A.pop l 1))
           (do (let _ (edit_warning l "Could not do anything with blank line...")) ()))))
+    ; Pickers whose select_default telescope replaces report a missing
+    ; selection their own way; the other select actions still go to edit.
+    (fn no_selection ((l L) (picker Int) (default Bool)) (returns Int) (errors :callback)
+      (do
+        (let name
+          (if (&& default (check_table l picker))
+            (do
+              (let slot (S.result l picker "_ship_no_selection"))
+              (if (== (A.type_at l slot) 4) (A.text l slot) ""))
+            ""))
+        (match name
+          ("" (edit_warning l "Nothing currently selected"))
+          ("print"
+            (do
+              (A.get_field l -10002 "print")
+              (A.push l "[telescope] Nothing currently selected")
+              (S.invoke l 1 0)
+              0))
+          ("error" (failure l "attempt to index a nil value"))
+          (_
+            (do
+              (loader_fn l "telescope.utils" "__warn_no_selection")
+              (A.push l name)
+              (S.invoke l 1 0)
+              0)))))
     (fn action_edit_entry ((l L) (picker Int)) (returns Int) (errors :callback)
       (do
         (global_read l "selected_entry")
         (let entry (A.top l))
+        (let command (if (== (A.type_at l 2) 4) (A.text l 2) "edit"))
         (if (Std.Bool.not (&& (check_table l picker) (check_table l entry)))
-          (edit_warning l "Nothing currently selected")
+          (no_selection l picker (== command "edit"))
           (do
-            (let command (if (== (A.type_at l 2) 4) (A.text l 2) "edit"))
             (let accept (S.result l picker "on_select"))
             (let custom (check_callback l accept))
             (let target (if custom entry (resolve_edit l entry)))

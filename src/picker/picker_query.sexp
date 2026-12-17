@@ -241,7 +241,17 @@
                         (do (A.pop l 1) false))) false))
                   (push_value l prompt)
                   (picker_closure l 48 token) (picker_closure l 49 token)
-                  (S.invoke l (if sliced 4 3) 0)))))
+                  ; Upstream runs the finder under pcall and only logs a failure.
+                  (if (Std.Bool.not (A.call l (if sliced 4 3) 0))
+                    (do
+                      (let err (A.top l))
+                      (A.get_field l -10002 "require")
+                      (A.push l "telescope.log")
+                      (S.invoke l 1 1)
+                      (A.get_field l -1 "warn")
+                      (A.push l "Finder failed with msg: ")
+                      (S.copy l err)
+                      (S.invoke l 2 0)))))))
           (set_top l before)
           (if (&& latest (Std.Bool.not (bool_field l 1 "closed"))) (submit_prompt l))))))
     (fn submit_prompt ((l L)) (returns Unit) (errors :callback)

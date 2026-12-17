@@ -8,7 +8,7 @@
     (alias A LuaApi)
     (alias S TelescopeScreen)
     (fn closure ((s L) (label String) (captures Int)) (returns Unit)
-      (A.Raw.lua_pushcclosure s (A.callback label) (A.c captures)))
+      (A.Raw.lua_pushcclosure s (A.callback s label) (A.c captures)))
     (fn bind ((s L) (name String) (operation String)) (returns Unit)
       (do
         (A.push s operation)

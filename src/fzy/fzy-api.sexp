@@ -38,10 +38,10 @@
 
     (fn apply ((l Std.Foreign.C.VoidPtr) (op Int) (sep Int)) (returns Int)
       (do
-        (let a (Std.Bytes.to_hex (LuaApi.bytes l 1)))
-        (let b (Std.Bytes.to_hex (LuaApi.bytes l 2)))
-        (let n (/ (Std.String.raw_byte_len a) 2))
-        (let m (/ (Std.String.raw_byte_len b) 2))
+        (let a (LuaApi.bytes l 1))
+        (let b (LuaApi.bytes l 2))
+        (let n (Std.Bytes.len a))
+        (let m (Std.Bytes.len b))
         (match op
           (0 (do (LuaApi.boolean l (fzy_has_match a b n m)) 1))
           (3 (do (LuaApi.Raw.lua_pushnumber l (fzy_rank a b sep)) 1))
@@ -92,7 +92,7 @@
   (fn luaopen_telescope_algos_fzy ((l Std.Foreign.C.VoidPtr)) (returns Int)
     (do
       (let sep (NativeFzy.separator l))
-      (let address (LuaApi.callback "ship_cb_fzy"))
+      (let address (LuaApi.callback l "ship_cb_fzy"))
       (if (== (Std.Foreign.C.VoidPtr.to_bits address) 0x0)
         (do (LuaApi.Raw.lua_pushnil l) (LuaApi.push l "missing native fzy callback") 2)
         (do

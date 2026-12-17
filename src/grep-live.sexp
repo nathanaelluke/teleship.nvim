@@ -13,7 +13,7 @@
     (fn keep_callback ((s Std.Foreign.C.VoidPtr) (session Int) (label String)) (returns Unit)
       (do
         (PV.duplicate s session)
-        (LuaApi.Raw.lua_pushcclosure s (LuaApi.callback label) (LuaApi.c 1))))
+        (LuaApi.Raw.lua_pushcclosure s (LuaApi.callback s label) (LuaApi.c 1))))
     (fn entry ((s Std.Foreign.C.VoidPtr) (hit TelescopeNativeGrep.Hit) (cwd Std.Bytes)) (returns Unit)
       (do
         (LuaApi.table s 0 5)
@@ -270,9 +270,9 @@
         (LuaApi.push s pattern)
         (LuaApi.boolean s regex)
         (configure_argv s opts_idx)
-        (LuaApi.Raw.lua_pushcclosure s (LuaApi.callback "ship_cb_native_grep_argv") (LuaApi.c 6))
+        (LuaApi.Raw.lua_pushcclosure s (LuaApi.callback s "ship_cb_native_grep_argv") (LuaApi.c 6))
         (LuaApi.push s dir)
-        (LuaApi.Raw.lua_pushcclosure s (LuaApi.callback "ship_cb_native_grep_maker") (LuaApi.c 1))
+        (LuaApi.Raw.lua_pushcclosure s (LuaApi.callback s "ship_cb_native_grep_maker") (LuaApi.c 1))
         (LuaApi.Raw.lua_pushnil s)
         (LuaApi.push s dir)
         (PV.call s 4 1)

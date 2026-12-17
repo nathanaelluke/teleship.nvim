@@ -378,17 +378,28 @@
         (let rows (LuaApi.top l))
         (LuaApi.get_field l s "result")
         (let result (LuaApi.top l))
-        (while (&& (< index limit) (== token (int_field l f "_turn")))
+        (if (finder_batch_closure l result)
+          ; The picker's own process_result takes the whole page at once.
           (do
-            (if (&& cached (> index last)) (break))
-            (push_value l result)
-            (at l rows index)
-            (if (&& (Std.Bool.not cached) (== (LuaApi.type_at l -1) 0)) (break))
-            (finder_call l 1 1)
+            (push_value l rows)
+            (push_int l index)
+            (push_int l (if (&& cached (< last (- limit 1))) last (- limit 1)))
+            (LuaApi.boolean l cached)
+            (finder_call l 4 2)
+            (set index (at_int l -2))
             (set stopped (at_bool l -1))
-            (set_top l result)
-            (if stopped (break))
-            (set index (+ index 1))))
+            (set_top l result))
+          (while (&& (< index limit) (== token (int_field l f "_turn")))
+            (do
+              (if (&& cached (> index last)) (break))
+              (push_value l result)
+              (at l rows index)
+              (if (&& (Std.Bool.not cached) (== (LuaApi.type_at l -1) 0)) (break))
+              (finder_call l 1 1)
+              (set stopped (at_bool l -1))
+              (set_top l result)
+              (if stopped (break))
+              (set index (+ index 1)))))
         (set_top l before)
         (if (!= token (int_field l f "_turn")) false
           (if (&& (== index limit) (Std.Bool.not stopped) (|| (Std.Bool.not cached) (<= index last)))
@@ -397,12 +408,35 @@
               (LuaApi.get_field l s "complete")
               (finder_call l 0 0)
               false)))))
+    ; Pushes the batch form (picker op 89) of a picker's process_result
+    ; closure (op 48), sharing its picker and query token. False, with the
+    ; stack unchanged, for any other callback.
+    (fn finder_batch_closure ((l Std.Foreign.C.VoidPtr) (slot Int)) (returns Bool)
+      (if (!= (LuaApi.type_at l slot) 6) false
+        (do
+          (let address (LuaApi.callback l "luaopen_telescope_pickers"))
+          (let fnptr (LuaApi.Raw.lua_tocfunction l (LuaApi.c slot)))
+          (if (|| (== (Std.Foreign.C.VoidPtr.to_bits address) 0x0)
+                  (!= (Std.Foreign.C.VoidPtr.to_bits fnptr) (Std.Foreign.C.VoidPtr.to_bits address)))
+            false
+            (do
+              (let _ (LuaApi.Raw.lua_getupvalue l (LuaApi.c slot) (LuaApi.c 1)))
+              (let op (if (== (LuaApi.type_at l -1) 3) (at_int l -1) -1))
+              (LuaApi.pop l 1)
+              (if (!= op 48) false
+                (do
+                  (push_int l 89)
+                  (for (n [2 3 4 5])
+                    (let _ (LuaApi.Raw.lua_getupvalue l (LuaApi.c slot) (LuaApi.c n))))
+                  (LuaApi.Raw.lua_pushcclosure l fnptr (LuaApi.c 5))
+                  true)))))))
     (fn finder_post_page ((l Std.Foreign.C.VoidPtr) (f Int) (s Int))
       (returns Unit) (errors :finder_callback)
       (do
-        (finder_vim l "schedule")
+        (let deferred (finder_continuation l s))
         (finder_session_closure l 32 f s)
-        (finder_call l 1 0)))
+        (if deferred (push_int l 0))
+        (finder_call l (if deferred 2 1) 0)))
     (fn finder_page_resume ((l Std.Foreign.C.VoidPtr) (s Int)) (returns Unit)
       (do
         (let before (LuaApi.top l))

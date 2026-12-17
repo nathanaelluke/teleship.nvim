@@ -160,8 +160,7 @@
       ("original"
         (if (&& (&& (hex_payload arg) (hex_payload other))
                 (&& (git_arg (ngram_decode arg)) (git_path_arg (ngram_decode other))))
-          (git_plan false [(git_enc "show") (git_enc "--no-ext-diff") (git_enc "--no-textconv")
-            (git_enc "--no-color") (++ arg (++ "3a" other)) (git_enc "--")])
+          (git_plan false [(git_enc "show") (git_enc "--no-color") (++ arg (++ "3a" other)) (git_enc "--")])
           "err\tinvalid file revision"))
       (_ "err\tinvalid git picker command")))
 

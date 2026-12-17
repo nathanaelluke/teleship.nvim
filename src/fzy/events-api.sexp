@@ -7,7 +7,7 @@
 
     (fn closure ((l Std.Foreign.C.VoidPtr) (op Int) (owner Int)) (returns Unit) (errors :callback)
       (do
-        (let address (LuaApi.callback "ship_cb_events"))
+        (let address (LuaApi.callback l "ship_cb_events"))
         (if (== (Std.Foreign.C.VoidPtr.to_bits address) 0x0) (LuaSafe.bad l "missing event callback"))
         (NativePicker.push_int l op)
         (LuaSafe.copy l owner)

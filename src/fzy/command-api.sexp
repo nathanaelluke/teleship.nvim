@@ -7,7 +7,7 @@
 
     (fn closure ((l Std.Foreign.C.VoidPtr) (op Int) (owner Int)) (returns Unit) (errors :callback)
       (do
-        (let address (LuaApi.callback "ship_cb_command"))
+        (let address (LuaApi.callback l "ship_cb_command"))
         (if (== (Std.Foreign.C.VoidPtr.to_bits address) 0x0) (LuaSafe.bad l "missing command callback"))
         (NativePicker.push_int l op)
         (LuaSafe.copy l owner)
@@ -79,12 +79,12 @@
             (LuaSafe.get_field l -1 "nvim_set_keymap")
             (LuaApi.push l "c")
             (LuaApi.push l "<Plug>(TelescopeFuzzyCommandSearch)")
-            (LuaApi.push l "")
-            (LuaApi.table l 0 5)
+            (LuaApi.push l (++ "<C-\\>e \"lua require('telescope.builtin').command_history "
+              "{ default_text = [=[\" . escape(getcmdline(), '\"') . \"]=] }\"<CR><CR>"))
+            (LuaApi.table l 0 2)
             (let opts (LuaApi.top l))
-            (for (key ["silent" "noremap" "expr"])
+            (for (key ["silent" "noremap"])
               (do (LuaApi.boolean l true) (LuaApi.set_field l opts key)))
-            (bind l opts "callback" 20 vim)
             (LuaSafe.invoke l 4 0)
             (NativePicker.push_int l 1)
             (LuaSafe.set_field l globals "loaded_telescope")))

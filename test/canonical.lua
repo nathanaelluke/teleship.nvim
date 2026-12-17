@@ -27,3 +27,32 @@ a.nvim_feedkeys(vim.keycode("<CR>"),"x",false)
 assert(a.nvim_buf_get_name(0)==root.."/second.txt",a.nvim_buf_get_name(0))
 vim.fn.delete(root,"rf")
 print("PASS: pure Ship canonical require, setup, command, picker, and file acceptance")
+
+-- get_fzy_sorter scores the stock module natively; a custom fzy_mod goes
+-- through Lua. Both must agree with each other and with fzy's own formula.
+local sorters=require("telescope.sorters")
+local fzy=require("telescope.algos.fzy")
+local fast=sorters.get_fzy_sorter()
+local routed=sorters.get_fzy_sorter({fzy_mod=setmetatable({},{__index=fzy})})
+local function formula(p,l)
+  if not fzy.has_match(p,l) then return -1 end
+  local s=fzy.score(p,l)
+  if s==fzy.get_score_min() then return 1 end
+  return 1/(s-fzy.get_score_floor())
+end
+math.randomseed(7)
+local alpha="abcAB/._- xyz"
+local function rnd(n)
+  local out={}
+  for i=1,n do local k=math.random(#alpha) out[i]=alpha:sub(k,k) end
+  return table.concat(out)
+end
+for i=1,20000 do
+  local p,l=rnd(math.random(0,4)),rnd(i%500==0 and 1100 or math.random(0,30))
+  local x,y,z=fast:scoring_function(p,l),routed:scoring_function(p,l),formula(p,l)
+  assert(x==y and x==z,("fzy sorter mismatch %q %q: %s %s %s"):format(p,l,x,y,z))
+end
+assert(fast:scoring_function("a",nil)==-1 and routed:scoring_function("a",nil)==-1)
+local custom=sorters.get_fzy_sorter({fzy_mod={has_match=function() return true end,score=function() return 4 end,get_score_min=function() return 0 end,get_score_floor=function() return 2 end}})
+assert(custom:scoring_function("q","w")==0.5,"custom fzy_mod was not consulted")
+print("PASS: native fzy sorter matches the Lua-routed path and custom fzy_mod")

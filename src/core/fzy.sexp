@@ -1,16 +1,10 @@
 ; Telescope's fzy algorithm, after Seth Warn's Lua port of John Hawthorn's fzy.
-; Inputs are validated, lowercase hex encodings of Lua byte strings. All indices
-; in the algorithm are zero-based; the public positions are one-based bytes.
+; Inputs are raw Lua byte strings. All indices in the algorithm are
+; zero-based; the public positions are one-based bytes. The worker transport
+; alone still carries lowercase hex and decodes it on entry.
 (add
-  (fn fzy_digit ((text String) (i Int)) (returns Int)
-    (do
-      (let c (Std.Byte.to_int (Std.String.raw_byte_at text i)))
-      (if (<= c 57) (- c 48) (- c 87))))
-
-  (fn fzy_octet ((text String) (i Int)) (returns Int)
-    (do
-      (let offset (* 2 i))
-      (+ (* 16 (fzy_digit text offset)) (fzy_digit text (+ offset 1)))))
+  (fn fzy_octet ((text Std.Bytes) (i Int)) (returns Int)
+    (Std.Byte.to_int (Std.Bytes.at text i)))
 
   (fn fzy_upper ((c Int)) (returns Bool)
     (&& (>= c 65) (<= c 90)))
@@ -19,7 +13,7 @@
     (if (fzy_upper c) (+ c 32) c))
 
   ; Unlike scoring, the subsequence check has no 1024-byte limit.
-  (fn fzy_has_match ((a String) (b String) (n Int) (m Int)) (returns Bool)
+  (fn fzy_has_match ((a Std.Bytes) (b Std.Bytes) (n Int) (m Int)) (returns Bool)
     (do
       (let (mut i) 0)
       (let (mut j) 0)
@@ -36,7 +30,7 @@
   ; Oversized source lines still permit a subsequence test. Each frame
   ; consumes at least one complete chunk and returns the two byte offsets;
   ; there is no server-side session to invalidate on cancellation.
-  (fn fzy_scan ((a String) (b String) (n Int) (m Int)) (returns String)
+  (fn fzy_scan ((a Std.Bytes) (b Std.Bytes) (n Int) (m Int)) (returns String)
     (do
       (let (mut i) 0)
       (let (mut j) 0)
@@ -110,7 +104,7 @@
 
   ; D (ends in a match) and M (best prefix) need only one row each. Save the
   ; previous row's two diagonal values before updating each cell in place.
-  (fn fzy_compute ((a String) (b String) (separator Int) (n Int) (m Int)
+  (fn fzy_compute ((a Std.Bytes) (b Std.Bytes) (separator Int) (n Int) (m Int)
                    (need_trace Bool) (trace Std.Bytes.Buf)) (returns Std.Float)
     (do
       (let lower (Std.Array.Buf.new (~capacity m)))
@@ -173,20 +167,22 @@
 
   ; get_fzy_sorter checks for a subsequence *before* handling sentinels.
   ; A smaller normalized score is better; -1 means discard.
-  (fn fzy_rank ((a String) (b String) (separator Int)) (returns Std.Float)
+  (fn fzy_rank ((a Std.Bytes) (b Std.Bytes) (separator Int)) (returns Std.Float)
     (do
-      (let n (/ (Std.String.raw_byte_len a) 2))
-      (let m (/ (Std.String.raw_byte_len b) 2))
+      (let n (Std.Bytes.len a))
+      (let m (Std.Bytes.len b))
       (if (fzy_has_match a b n m)
         (if (fzy_unscored n m) 1.0
           (if (== n m) 0.0
             (/ 1.0 (+ (fzy_compute a b separator n m false (Std.Bytes.Buf.new)) 10.25))))
         -1.0)))
 
-  (fn fzy_request ((operation String) (a String) (b String) (separator Int)) (returns String)
+  (fn fzy_request ((operation String) (hex_a String) (hex_b String) (separator Int)) (returns String)
     (do
-      (let n (/ (Std.String.raw_byte_len a) 2))
-      (let m (/ (Std.String.raw_byte_len b) 2))
+      (let a (ngram_decode hex_a))
+      (let b (ngram_decode hex_b))
+      (let n (Std.Bytes.len a))
+      (let m (Std.Bytes.len b))
       ; Upstream score/positions trust the caller to check has_match first.
       ; Equal-length nonempty inputs therefore get inf/1..n even when unequal.
       (match operation
@@ -210,14 +206,15 @@
 
   ; Stable order for tied scores; report the original one-based entry indices.
   (type FzyCandidate (record (.index Int) (.score Std.Float)))
-  (fn fzy_batch ((a String) (items (Std.Array String)) (separator Int)) (returns String)
+  (fn fzy_batch ((hex_a String) (items (Std.Array String)) (separator Int)) (returns String)
     (do
+      (let a (ngram_decode hex_a))
       (let scores (Std.Array.Buf.new (~capacity (Std.Array.len items))))
       (let (mut i) 0)
       (for (line items)
         (do
           (set i (+ i 1))
-          (let score (fzy_rank a line separator))
+          (let score (fzy_rank a (ngram_decode line) separator))
           (if (>= score 0.0)
             (Std.Array.Buf.push scores (FzyCandidate .index i .score score)))))
       (let sorted (Std.Array.sort_by (Std.Array.Buf.freeze scores) (~by (fn (item) (.score item)))))

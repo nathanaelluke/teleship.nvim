@@ -39,6 +39,10 @@ def audit(ir, sinks):
         # link.py resolves declarations of these external names to Ship
         # implementations, so include the same edges while auditing.
         targets = {exported.get(callee, callee) for callee in CALL.findall(body)}
+        # LuaApi.get_field/set_field are lua_getfield/lua_setfield spelled as
+        # pushlstring + gettable/settable; like those, they are not sinks.
+        if name.endswith((".LuaApi.Raw.lua_getfield_pushed", ".LuaApi.Raw.lua_setfield_pushed")):
+            targets -= {"lua_gettable", "lua_settable"}
         calls[name] = targets
         for target in targets:
             parents[target].add(name)

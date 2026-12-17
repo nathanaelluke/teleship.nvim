@@ -511,8 +511,8 @@
             (set i (+ i 1))))
         (Std.String.Buf.freeze out)))
 
-    ; Standalone browsing is read-only. Disable user-configured external
-    ; diff drivers, textconv, colors and optional index locking. The ordinary
+    ; Standalone browsing is read-only. Disable colors and optional index
+    ; locking; diff drivers and textconv apply as in Telescope. The ordinary
     ; constructor's argv stays compatible for clients intercepting job_maker.
     (fn readonly ((kind String) (plan String)) (returns String)
       (if (== plan "file") "file"
@@ -533,8 +533,7 @@
               (if flags
                 (do
                   (if (|| (== arg (hex "diff")) (|| (== arg (hex "show")) (== arg (hex "log"))))
-                    (Std.String.Buf.push_str out
-                      (++ "," (csv [(hex "--no-ext-diff") (hex "--no-textconv") (hex "--no-color")]))))
+                    (Std.String.Buf.push_str out (++ "," (hex "--no-color"))))
                   (if (|| (!= kind "git_stash_diff") (== arg (hex "show"))) (set flags false))))
               (if (== arg (hex "--no-pager")) (set flags true))
               (set i (+ i 1))))

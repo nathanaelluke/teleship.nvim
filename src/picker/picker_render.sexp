@@ -156,6 +156,40 @@
             (S.invoke l 3 1)
             (put l record 3)))
         (set_top l record)))
+    ; Stock adds each entry's display once, when the manager inserts it.
+    ; Redraws here reuse that record until the manager, prompt or prefix
+    ; changes, so display and highlighter callbacks run once per entry.
+    (fn display_cached ((l L) (entry Int)) (returns Unit) (errors :callback)
+      (do
+        (let manager (S.result l 1 "manager"))
+        (A.get_field l 1 "_prompt")
+        (let prompt (A.top l))
+        (A.get_field l 1 "entry_prefix")
+        (let prefix (A.top l))
+        (A.get_field l 1 "_display_cache")
+        (let (mut cache) (A.top l))
+        (if (|| (Std.Bool.not (check_table l cache))
+                (do (A.get_field l cache "manager") (let same (equal l -1 manager)) (A.pop l 1) (Std.Bool.not same))
+                (do (A.get_field l cache "prompt") (let same (equal l -1 prompt)) (A.pop l 1) (Std.Bool.not same))
+                (do (A.get_field l cache "prefix") (let same (equal l -1 prefix)) (A.pop l 1) (Std.Bool.not same)))
+          (do
+            (A.pop l 1)
+            (A.table l 0 4)
+            (set cache (A.top l))
+            (assign l cache "manager" manager)
+            (assign l cache "prompt" prompt)
+            (assign l cache "prefix" prefix)
+            (assign l 1 "_display_cache" cache)))
+        (push_value l entry)
+        (key_get l cache)
+        (if (check_table l -1)
+          (do (A.Raw.lua_replace l (A.c manager)) (set_top l manager))
+          (do
+            (A.pop l 1)
+            (display_record l entry)
+            (push_value l entry) (push_value l -2) (key_set l cache)
+            (A.Raw.lua_replace l (A.c manager))
+            (set_top l manager)))))
     (fn printable_length ((bytes Std.Bytes)) (returns Int)
       (do
         (let n (Std.Bytes.len bytes))
@@ -369,7 +403,7 @@
               (do
                 (let i (+ 1 (length l visible)))
                 (if (equal l old entry) (set follow (row_for l i)))
-                (display_record l entry)
+                (display_cached l entry)
                 (put l displays i)
                 (put l visible i))
               (do (A.pop l 1) (set done true)))))

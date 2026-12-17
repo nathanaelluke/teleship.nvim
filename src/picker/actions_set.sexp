@@ -197,7 +197,7 @@
               (do
                 (PV.vim l "schedule")
                 (push_int l 9)
-                (A.Raw.lua_pushcclosure l (A.callback "luaopen_telescope_actions_set") (A.c 1))
+                (A.Raw.lua_pushcclosure l (A.callback l "luaopen_telescope_actions_set") (A.c 1))
                 (S.invoke l 1 0)))))))
     (fn open_edit ((l L) (target Int) (picker Int) (command String)) (returns Unit) (errors :callback)
       (do

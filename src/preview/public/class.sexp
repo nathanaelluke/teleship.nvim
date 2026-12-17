@@ -28,7 +28,7 @@
       (returns Unit) (errors :callback)
       (do (LuaSafe.get_field s src key) (LuaSafe.set_field s dest name)))
     (fn capture ((s Std.Foreign.C.VoidPtr) (symbol String) (n Int)) (returns Unit)
-      (LuaApi.Raw.lua_pushcclosure s (LuaApi.callback symbol) (LuaApi.c n)))
+      (LuaApi.Raw.lua_pushcclosure s (LuaApi.callback s symbol) (LuaApi.c n)))
     (fn method ((s Std.Foreign.C.VoidPtr) (target Int) (name String) (symbol String) (arg String))
       (returns Unit)
       (do

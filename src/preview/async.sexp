@@ -50,7 +50,7 @@
       (do
         (PreviewSource.put_str s ctx "stage" stage)
         (PV.vim s "schedule_wrap")
-        (let address (LuaApi.callback "ship_cb_preview_finish"))
+        (let address (LuaApi.callback s "ship_cb_preview_finish"))
         (if (== (Std.Foreign.C.VoidPtr.to_bits address) 0x0)
           (error (:preview "missing native preview callback")))
         (PV.duplicate s ctx)

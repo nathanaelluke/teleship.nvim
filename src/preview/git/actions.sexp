@@ -229,6 +229,10 @@
             (let result (Std.String.trim (PreviewSource.str_option s 1 "stdout" "")))
             (notify s (if (== result "") "Git action completed" result) 2)))))
     (fn run ((s Std.Foreign.C.VoidPtr) (name String)) (returns Int) (errors (:preview String))
+      (if (Std.Bool.not (|| (Std.String.starts_with name (~prefix "diff_")) (== name "git_staging_toggle")))
+        (do (let _ (GitUp.dispatch s name)) 0)
+        (run_native s name)))
+    (fn run_native ((s Std.Foreign.C.VoidPtr) (name String)) (returns Int) (errors (:preview String))
       (do
         (let prompt (PV.num s 1))
         (let picker (current s prompt))

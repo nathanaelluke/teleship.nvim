@@ -277,7 +277,7 @@
     (do
       (LuaApi.push s (++ "telescope.builtin.__" file))
       (LuaApi.push s key)
-      (LuaApi.Raw.lua_pushcclosure s (LuaApi.callback "ship_cb_telescope_builtin") (LuaApi.c 2))
+      (LuaApi.Raw.lua_pushcclosure s (LuaApi.callback s "ship_cb_telescope_builtin") (LuaApi.c 2))
       (LuaApi.set_field s module public)))
   (fn luaopen_telescope_builtin ((s Std.Foreign.C.VoidPtr)) (returns Int)
     (do
@@ -311,7 +311,7 @@
           (for (name group)
             (do
               (LuaApi.get_field s sources name)
-              (LuaApi.Raw.lua_pushcclosure s (LuaApi.callback "ship_cb_telescope_builtin") (LuaApi.c 1))
+              (LuaApi.Raw.lua_pushcclosure s (LuaApi.callback s "ship_cb_telescope_builtin") (LuaApi.c 1))
               (LuaApi.set_field s result name)))
           1))
         ((error :callback) 0))))

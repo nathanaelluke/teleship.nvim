@@ -8,7 +8,7 @@
 
     (fn closure ((l Std.Foreign.C.VoidPtr) (op Int) (options Int)) (returns Unit) (errors :callback)
       (do
-        (let callback (LuaApi.callback "ship_cb_tags"))
+        (let callback (LuaApi.callback l "ship_cb_tags"))
         (if (== (Std.Foreign.C.VoidPtr.to_bits callback) 0x0)
           (LuaSafe.bad l "missing native picker callback"))
         (NativePicker.push_int l op)
@@ -28,6 +28,17 @@
       (NativeEvents.vim_method l "fn" key))
     (fn uv ((l Std.Foreign.C.VoidPtr) (key String)) (returns Unit) (errors :callback)
       (NativeEvents.vim_method l "uv" key))
+    ; utils.notify(name, { msg = message, level = level })
+    (fn notice ((l Std.Foreign.C.VoidPtr) (name String) (message String) (level Int)) (returns Unit)
+      (errors :callback)
+      (do
+        (NativeEvents.vim_field l "notify")
+        (LuaApi.push l (++ "[telescope." (++ name (++ "]: " message))))
+        (NativePicker.push_int l level)
+        (LuaApi.table l 0 1)
+        (LuaApi.push l "telescope.nvim")
+        (LuaApi.set_field l -2 "title")
+        (LuaSafe.invoke l 3 0)))
     (fn note ((l Std.Foreign.C.VoidPtr) (message String)) (returns Unit) (errors :callback)
       (do
         (NativeEvents.vim_field l "notify")
@@ -68,7 +79,7 @@
       (if (== (LuaApi.type_at l slot) 7)
         (do
           ; A tree or node is userdata; its methods use a Lua __index.
-          (LuaApi.Raw.lua_pushcclosure l (LuaApi.callback "ship_cb_safe_index") (LuaApi.c 0))
+          (LuaApi.Raw.lua_pushcclosure l (LuaApi.callback l "ship_cb_safe_index") (LuaApi.c 0))
           (LuaSafe.copy l slot)
           (LuaApi.push l key)
           (LuaSafe.invoke l 2 1))
@@ -514,7 +525,7 @@
         (let ok (LuaApi.Raw.lua_setmetatable l (LuaApi.c finder)))
         (NativePicker.assign l opts "finder" finder)))
 
-    (fn tags ((l Std.Foreign.C.VoidPtr) (opts Int) (rows Int)) (returns Unit) (errors :callback)
+    (fn tags ((l Std.Foreign.C.VoidPtr) (opts Int) (rows Int)) (returns Bool) (errors :callback)
       (do
         (let factory (maker l opts "gen_from_ctags"))
         (let custom (bool l opts "entry_maker" false))
@@ -560,8 +571,9 @@
                 (LuaApi.pop l 1)))
             (set i (+ i 1))))
         (let length (NativePicker.length l files))
-        (if (== length 0) (note l "No tags file found. Create one with ctags -R")
-          (if (|| (Std.Bool.not only) (!= current ""))
+        (if (== length 0)
+          (do (notice l "builtin.tags" "No tags file found. Create one with ctags -R" 4) false)
+          (do (if (|| (Std.Bool.not only) (!= current ""))
             (if (>= total 131072)
               (stream l opts rows files factory custom explicit current)
               (do
@@ -571,7 +583,8 @@
                     (NativePicker.at l files i)
                     (read_tags l rows factory custom (NativeCommand.hex l -1) explicit current)
                     (LuaApi.pop l 1)
-                    (set i (+ i 1))))))))))
+                    (set i (+ i 1)))))))
+            true))))
 
     (fn labels ((l Std.Foreign.C.VoidPtr) (slot Int) (lower Bool)) (returns (Std.Array String)) (errors :callback)
       (do
@@ -598,10 +611,8 @@
         (let no (LuaSafe.result l opts "ignore_symbols"))
         (let include (> (LuaApi.type_at l yes) 0))
         (let exclude (> (LuaApi.type_at l no) 0))
-        (if (&& include exclude) (LuaSafe.bad l "Pass either symbols or ignore_symbols, not both"))
-        (let mode (if include "include" (if exclude "exclude" "all")))
-        (let selected (if (|| include exclude)
-          (Std.String.join (labels l (if include yes no) true) (~sep ",")) ""))
+        (let mode "all")
+        (let selected "")
         (let captures (LuaSafe.result l query "captures"))
         (let fields (TelescopeTags.definitions mode selected (labels l captures false)))
         (LuaApi.table l 0 0)
@@ -637,7 +648,7 @@
           (do
             (LuaApi.pop l 1)
             (let fallback (TelescopeTags.fallback (LuaApi.text l lang)))
-            (if (== fallback "") (LuaSafe.bad l (++ "No locals query for " (LuaApi.text l lang))))
+            (if (== fallback "") (LuaSafe.bad l "No locals query for the current buffer"))
             (LuaSafe.get_field l queries "parse")
             (LuaSafe.copy l lang)
             (LuaApi.push l fallback)
@@ -670,6 +681,8 @@
         (LuaSafe.invoke l 3 1)
         (let iter (LuaApi.top l))
         (let factory (maker l opts "gen_from_treesitter"))
+        (LuaApi.table l 0 0)
+        (let found (LuaApi.top l))
         (let (mut more) true)
         (while more
           (do
@@ -684,15 +697,29 @@
                 (let kind (LuaApi.top l))
                 (if (== (LuaApi.type_at l kind) 4)
                   (do
-                    (LuaSafe.copy l factory)
                     (LuaApi.table l 0 2)
                     (let capture (LuaApi.top l))
-                    (NativePicker.assign l capture "node" node)
                     (NativePicker.assign l capture "kind" kind)
-                    (LuaSafe.invoke l 1 1)
-                    (append l rows (LuaApi.top l))))))
-            (NativePicker.set_top l factory)))
-        (if (== (NativePicker.length l rows) 0) (note l "No matching Tree-sitter symbols"))))
+                    (NativePicker.assign l capture "node" node)
+                    (append l found capture)))))
+            (NativePicker.set_top l found)))
+        (LuaSafe.get_field l -10002 "require")
+        (LuaApi.push l "telescope.utils")
+        (LuaSafe.invoke l 1 1)
+        (LuaSafe.get_field l -1 "filter_symbols")
+        (LuaSafe.copy l found)
+        (LuaSafe.copy l opts)
+        (LuaSafe.invoke l 2 1)
+        (let kept (LuaApi.top l))
+        (let (mut i) 1)
+        (while (<= i (NativePicker.length l kept))
+          (do
+            (LuaSafe.copy l factory)
+            (NativePicker.at l kept i)
+            (LuaSafe.invoke l 1 1)
+            (append l rows (LuaApi.top l))
+            (NativePicker.set_top l kept)
+            (set i (+ i 1))))))
 
     (fn simple ((l Std.Foreign.C.VoidPtr) (rows Int) (value Int) (label String) (source String))
       (returns Unit)
@@ -862,7 +889,7 @@
           (note l (++ "Skipping invalid symbol source: " (entry_text source))))
         (NativePicker.set_top l start)))
 
-    (fn symbols ((l Std.Foreign.C.VoidPtr) (opts Int) (rows Int)) (returns Unit) (errors :callback)
+    (fn symbols ((l Std.Foreign.C.VoidPtr) (opts Int) (rows Int)) (returns Bool) (errors :callback)
       (do
         (fn_vim l "mode")
         (LuaSafe.invoke l 0 1)
@@ -871,6 +898,10 @@
         (let files (source_files l opts))
         (let sources (LuaSafe.result l opts "sources"))
         (let count (NativePicker.length l files))
+        (if (== count 0)
+          (notice l "builtin.symbols"
+            (++ "No sources found! Check out https://github.com/nvim-telescope/telescope-symbols.nvim "
+              "for some prebuild symbols or how to create you own symbol source.") 4))
         (let (mut i) 1)
         (while (<= i count)
           (do
@@ -881,7 +912,7 @@
               (do (symbol_file l file rows) (set times (- times 1))))
             (LuaApi.pop l 1)
             (set i (+ i 1))))
-        (if (== (NativePicker.length l rows) 0) (note l "No symbols found in the selected JSON sources"))))
+        (> count 0)))
 
     ; Only fixed editor commands are selected here. Paths remain opaque bytes.
     (fn editor_command ((l Std.Foreign.C.VoidPtr) (cmd String) (argument String) (bang Bool))
@@ -1242,23 +1273,24 @@
         (let opts (options l op))
         (LuaApi.table l 0 0)
         (let rows (LuaApi.top l))
-        (match op
+        (let open (match op
           (3 (match (treesitter l opts rows)
             ((error :callback)
               (do
                 (let reason (LuaApi.text l -1))
                 (if (== reason "") (error :callback))
-                (note l reason)
+                (notice l "builtin.treesitter" reason 4)
                 (NativePicker.set_top l rows)
                 (LuaApi.table l 0 0)
-                (LuaApi.Raw.lua_replace l (LuaApi.c rows))))
-            (_ ())))
+                (LuaApi.Raw.lua_replace l (LuaApi.c rows))
+                false))
+            (_ (> (NativePicker.length l rows) 0))))
           (4 (symbols l opts rows))
-          (5 (filetypes l rows))
-          (6 (gallery l opts rows))
-          (_ (tags l opts rows)))
+          (5 (do (filetypes l rows) true))
+          (6 (do (gallery l opts rows) true))
+          (_ (tags l opts rows))))
         (NativePicker.set_top l rows)
-        (if (|| (> (NativePicker.length l rows) 0) (bool l opts "finder" false)) (mount l opts rows op) 0)))
+        (if (|| open (bool l opts "finder" false)) (mount l opts rows op) 0)))
 
     (fn dispatch ((l Std.Foreign.C.VoidPtr)) (returns Int) (errors :callback)
       (do

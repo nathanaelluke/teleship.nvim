@@ -71,7 +71,7 @@
         (LuaApi.table s 0 2)
         (nfile_boolean s 1) (LuaApi.set_field s -2 "silent")
         (PV.duplicate s session)
-        (LuaApi.Raw.lua_pushcclosure s (LuaApi.callback symbol) (LuaApi.c 1))
+        (LuaApi.Raw.lua_pushcclosure s (LuaApi.callback s symbol) (LuaApi.c 1))
         (LuaApi.set_field s -2 "callback")
         (PV.call s 5 0)))
     (fn read_int ((s Std.Foreign.C.VoidPtr) (session Int) (key String)) (returns Int)
@@ -278,7 +278,7 @@
         (LuaApi.table s 0 2)
         (put_int s -2 "buffer" buffer)
         (PV.duplicate s session)
-        (LuaApi.Raw.lua_pushcclosure s (LuaApi.callback callback) (LuaApi.c 1))
+        (LuaApi.Raw.lua_pushcclosure s (LuaApi.callback s callback) (LuaApi.c 1))
         (LuaApi.set_field s -2 "callback")
         (PV.call s 2 0)))
 

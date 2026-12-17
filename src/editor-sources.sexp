@@ -101,7 +101,7 @@
             (LuaApi.get_field s -1 "sort")
             (PV.duplicate s candidates)
             (PV.duplicate s metadata)
-            (LuaApi.Raw.lua_pushcclosure s (LuaApi.callback "ship_cb_native_buffer_mru") (LuaApi.c 1))
+            (LuaApi.Raw.lua_pushcclosure s (LuaApi.callback s "ship_cb_native_buffer_mru") (LuaApi.c 1))
             (PV.call s 2 0)
             (LuaApi.pop s 1)))
         (NativeConfig.get_raw s opts "sort_buffers")
@@ -632,6 +632,6 @@
       (for (name ["buffers" "buffer_lines" "commands" "oldfiles" "colors" "help" "planets" "packages" "cmd_history" "search_history"])
         (do
           (LuaApi.push s name)
-          (LuaApi.Raw.lua_pushcclosure s (LuaApi.callback "ship_cb_native_editor_sources") (LuaApi.c 1))
+          (LuaApi.Raw.lua_pushcclosure s (LuaApi.callback s "ship_cb_native_editor_sources") (LuaApi.c 1))
           (LuaApi.set_field s module name)))
       1)))

@@ -10,6 +10,31 @@
         (LuaApi.get_field l -1 name)
         (erase l -2)))
 
+    ; Push the function that continues a chained drain. vim.schedule keeps
+    ; throughput, but Neovim runs newly scheduled events in the same pass, so
+    ; a long chain would starve typed keys. After about 16 ms of chaining,
+    ; continue through a 0 ms timer instead, which returns to input first.
+    ; Returns true when the caller must also push the 0 delay.
+    (fn finder_continuation ((l Std.Foreign.C.VoidPtr) (s Int)) (returns Bool)
+      (errors :finder_callback)
+      (do
+        (finder_vim l "uv")
+        (LuaApi.get_field l -1 "hrtime")
+        (erase l -2)
+        (finder_call l 0 1)
+        (let now (Std.Int.floor_divide (at_int l -1) 1000000))
+        (LuaApi.pop l 1)
+        (let start (int_field l s "_slice_start"))
+        (if (|| (<= start 0) (< (- now start) 16))
+          (do
+            (if (<= start 0) (set_number l s "_slice_start" now))
+            (finder_vim l "schedule")
+            false)
+          (do
+            (set_number l s "_slice_start" 0)
+            (finder_vim l "defer_fn")
+            true))))
+
     (fn finder_job_ctor ((l Std.Foreign.C.VoidPtr) (op Int)) (returns Int)
       (errors :finder_callback)
       (do
@@ -165,7 +190,77 @@
         (set_top l before)
         (if (&& ready (== listener (int_field l s "listener"))) (finder_complete l f s false))))
 
-    (fn finder_line ((l Std.Foreign.C.VoidPtr) (f Int) (s Int) (raw Std.Bytes)) (returns Unit)
+    ; Entries collected for one batched process_result call (picker op 89).
+    ; closure is 0 when the job feeds process_result one entry at a time.
+    ; grep > 0: the entry maker is the stock grep wrapper reading rg JSON;
+    ; call its Ship code directly, with its cwd and inner maker in slots
+    ; grep and grep + 1, instead of passing each record through a string.
+    (type Collect (record (.closure Int) (.rows Int) (.n (mut Int)) (.grep Int) (.line_only Bool)))
+    (fn collect_none () (returns Collect) (Collect .closure 0 .rows 0 .n 0 .grep 0 .line_only false))
+
+    (fn finder_native_maker ((l Std.Foreign.C.VoidPtr) (slot Int) (label String)) (returns Bool)
+      (do
+        (let stock (LuaApi.callback l label))
+        (&& (== (LuaApi.type_at l slot) 6)
+            (!= (Std.Foreign.C.VoidPtr.to_bits stock) 0x0)
+            (== (Std.Foreign.C.VoidPtr.to_bits (LuaApi.Raw.lua_tocfunction l (LuaApi.c slot)))
+                (Std.Foreign.C.VoidPtr.to_bits stock)))))
+    ; Batch only a stock entry maker (no Lua runs between entries) feeding
+    ; the picker's own process_result. Pushes the closure and a rows table,
+    ; and for the grep wrapper its cwd and inner maker.
+    (fn finder_collector ((l Std.Foreign.C.VoidPtr) (f Int) (s Int)) (returns Collect)
+      (if (|| (== f 0) (bool_field l f "_legacy")) (collect_none)
+        (do
+          (let base (LuaApi.top l))
+          (LuaApi.Raw.lua_pushnil l)
+          (LuaApi.Raw.lua_pushnil l)
+          (LuaApi.get_field l f "entry_maker")
+          (let maker (LuaApi.top l))
+          (let stock (finder_native_maker l maker "luaopen_telescope_make_entry"))
+          ; The grep wrapper: cwd, inner maker, stock flag, line_only, json.
+          (let wrapper (finder_native_maker l maker "ship_cb_native_public_grep_entry"))
+          (for (n [1 2 3 4 5])
+            (do
+              (if wrapper (do (let _ (LuaApi.Raw.lua_getupvalue l (LuaApi.c maker) (LuaApi.c n))) ())
+                (LuaApi.Raw.lua_pushnil l))
+              ()))
+          (let wrapped
+            (&& wrapper (at_bool l (+ maker 3)) (finder_native_maker l (+ maker 2) "luaopen_telescope_make_entry")))
+          (let direct (&& wrapped (at_bool l (+ maker 5))))
+          (let line_only (at_bool l (+ maker 4)))
+          (LuaApi.get_field l s "result")
+          (if (&& (|| stock wrapped) (finder_batch_closure l (LuaApi.top l)))
+            (do
+              (LuaApi.Raw.lua_replace l (LuaApi.c (+ base 1)))
+              (LuaApi.table l 1000 0)
+              (LuaApi.Raw.lua_replace l (LuaApi.c (+ base 2)))
+              (push_value l (+ maker 1))
+              (LuaApi.Raw.lua_replace l (LuaApi.c (+ base 3)))
+              (push_value l (+ maker 2))
+              (LuaApi.Raw.lua_replace l (LuaApi.c (+ base 4)))
+              (set_top l (+ base 4))
+              (Collect .closure (+ base 1) .rows (+ base 2) .n 0
+                .grep (if direct (+ base 3) 0) .line_only line_only))
+            (do (set_top l base) (collect_none))))))
+
+    (fn finder_collect_flush ((l Std.Foreign.C.VoidPtr) (f Int) (s Int) (c Collect))
+      (returns Unit) (errors :finder_callback)
+      (if (> (.n c) 0)
+        (do
+          (let n (.n c))
+          (set (.n c) 0)
+          (push_value l (.closure c))
+          (push_value l (.rows c))
+          (push_int l 1)
+          (push_int l n)
+          (LuaApi.boolean l true)
+          (finder_call l 4 2)
+          (let stopped (at_bool l -1))
+          (LuaApi.pop l 2)
+          (if (&& stopped (Std.Bool.not (bool_field l f "_once")))
+            (finder_detach l f s true)))))
+
+    (fn finder_line ((l Std.Foreign.C.VoidPtr) (f Int) (s Int) (raw Std.Bytes) (c Collect)) (returns Unit)
       (errors :finder_callback)
       (do
         (let base (LuaApi.top l))
@@ -175,8 +270,19 @@
         (set_number l s "index" index)
         (if (|| (Std.Bool.not legacy) (> (Std.Bytes.len raw) 0))
           (do
-            (LuaApi.Raw.lua_pushlstring l raw)
-            (finder_make l f (+ base 1) index)
+            (if (> (.grep c) 0)
+              (do
+                (LuaApi.Raw.lua_pushnil l)
+                (match (NativePublicGrep.make_entry l raw 0 (.grep c) (+ (.grep c) 1) true (.line_only c) true)
+                  (_ ())
+                  ((error (:preview text)) (do (LuaApi.push l text) (error :finder_callback))))
+                (if (at_bool l -1)
+                  (do
+                    (if (Std.Bool.not (check_table l -1)) (finder_raise l "entry_maker did not return a table"))
+                    (finder_index l (LuaApi.top l) index))))
+              (do
+                (LuaApi.Raw.lua_pushlstring l raw)
+                (finder_make l f (+ base 1) index)))
             (if (finder_live l f s)
               (do
                 (if once
@@ -186,11 +292,19 @@
                     (put l -2 index)
                     (LuaApi.pop l 1)
                     (set_number l f "_count" index)))
-                (LuaApi.get_field l s "result")
-                (push_value l (+ base 2))
-                (finder_call l 1 1)
-                (if (&& (at_bool l -1) (Std.Bool.not once) (Std.Bool.not legacy))
-                  (finder_detach l f s true))))))
+                (if (> (.closure c) 0)
+                  (do
+                    (set (.n c) (+ 1 (.n c)))
+                    (push_value l (+ base 2))
+                    (put l (.rows c) (.n c))
+                    (set_top l base)
+                    (if (>= (.n c) 1000) (finder_collect_flush l f s c)))
+                  (do
+                    (LuaApi.get_field l s "result")
+                    (push_value l (+ base 2))
+                    (finder_call l 1 1)
+                    (if (&& (at_bool l -1) (Std.Bool.not once) (Std.Bool.not legacy))
+                      (finder_detach l f s true))))))))
         (set_top l base)
         (if (&& legacy (bool_field l f "maximum_results") (> index (int_field l f "maximum_results")))
           (finder_complete l f s true))))
@@ -213,7 +327,7 @@
     (fn finder_stream_live ((l Std.Foreign.C.VoidPtr) (f Int) (s Int)) (returns Bool)
       (if (== f 0) (Std.Bool.not (bool_field l s "cancelled")) (finder_live l f s)))
 
-    (fn finder_record ((l Std.Foreign.C.VoidPtr) (f Int) (s Int) (raw Std.Bytes))
+    (fn finder_record ((l Std.Foreign.C.VoidPtr) (f Int) (s Int) (raw Std.Bytes) (c Collect))
       (returns Unit) (errors :finder_callback)
       (if (== f 0)
         (do
@@ -221,12 +335,12 @@
           (set_number l s "tail" tail)
           (LuaApi.Raw.lua_pushlstring l raw)
           (put l s tail))
-        (finder_line l f s raw)))
+        (finder_line l f s raw c)))
 
-    (fn finder_flush_part ((l Std.Foreign.C.VoidPtr) (f Int) (s Int) (raw Std.Bytes))
+    (fn finder_flush_part ((l Std.Foreign.C.VoidPtr) (f Int) (s Int) (raw Std.Bytes) (c Collect))
       (returns Unit) (errors :finder_callback)
       (if (== (int_field l s "pending") 0)
-        (finder_record l f s raw)
+        (finder_record l f s raw c)
         (do
           (finder_push_part l s raw)
           (LuaApi.get_field l -10002 "table")
@@ -239,7 +353,7 @@
           (LuaApi.table l 0 0)
           (LuaApi.set_field l s "parts")
           (set_number l s "pending" 0)
-          (finder_record l f s full))))
+          (finder_record l f s full c))))
 
     (fn finder_feed ((l Std.Foreign.C.VoidPtr) (f Int) (s Int) (bytes Std.Bytes) (eof Bool))
       (returns Unit) (errors :finder_callback)
@@ -260,13 +374,19 @@
           (match (TelescopeLines.feed scanner bytes (~eof eof))
             (lines lines)
             ((error (:io why)) (do (LuaApi.push l why) (error :finder_callback)))))
+        (let collect_base (LuaApi.top l))
+        (let c (finder_collector l f s))
         (for (line rows)
           (do
             (if (Std.Bool.not (finder_stream_live l f s)) (break))
-            (finder_flush_part l f s line)))
+            (finder_flush_part l f s line c)))
+        (if (&& eof (finder_stream_live l f s) (> (int_field l s "pending") 0))
+          (finder_flush_part l f s (Std.Bytes.empty) c))
+        (finder_collect_flush l f s c)
+        (set_top l collect_base)
         (if (finder_stream_live l f s)
           (if eof
-            (if (> (int_field l s "pending") 0) (finder_flush_part l f s (Std.Bytes.empty)))
+            ()
             (do
               (let remaining (.matched scanner))
               (set_number l s "prefix" remaining)

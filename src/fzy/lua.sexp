@@ -17,6 +17,9 @@
         (returns Std.Foreign.C.ConstVoidPtr) (effects) (errors) (foreign "lua_tolstring"))
       (fn bcopy ((src Std.Foreign.C.ConstVoidPtr) (dst Std.Foreign.Buffer))
         (returns Unit) (effects) (errors) (foreign "bcopy"))
+      ; Same, into the storage of a byte string nothing else references yet.
+      (fn bcopy_fill ((src Std.Foreign.C.ConstVoidPtr) (dst Std.Bytes))
+        (returns Unit) (effects) (errors) (foreign "bcopy"))
       (fn lua_tonumber ((l Std.Foreign.C.VoidPtr) (index Std.Foreign.C.Int))
         (returns Std.Float) (effects) (errors) (foreign "lua_tonumber"))
       (fn lua_tointeger ((l Std.Foreign.C.VoidPtr) (index Std.Foreign.C.Int))
@@ -90,6 +93,20 @@
         (returns Unit) (effects) (errors) (foreign "lua_pushstring"))
       (fn lua_error ((l Std.Foreign.C.VoidPtr))
         (returns Std.Foreign.C.Int) (effects) (errors) (foreign "lua_error"))
+      ; A Ship String parameter is passed as (ptr, size_t) without a copy.
+      (fn lua_pushtext ((l Std.Foreign.C.VoidPtr) (value String))
+        (returns Unit) (effects) (errors) (foreign "lua_pushlstring"))
+      ; lua_getfield/lua_setfield spelled with a pushed key (see get_field).
+      (fn lua_getfield_pushed ((l Std.Foreign.C.VoidPtr) (index Std.Foreign.C.Int))
+        (returns Unit) (effects) (errors) (foreign "lua_gettable"))
+      (fn lua_setfield_pushed ((l Std.Foreign.C.VoidPtr) (index Std.Foreign.C.Int))
+        (returns Unit) (effects) (errors) (foreign "lua_settable"))
+      (fn lua_pushlightuserdata ((l Std.Foreign.C.VoidPtr) (value Std.Foreign.C.VoidPtr))
+        (returns Unit) (effects) (errors) (foreign "lua_pushlightuserdata"))
+      (fn lua_touserdata ((l Std.Foreign.C.VoidPtr) (index Std.Foreign.C.Int))
+        (returns Std.Foreign.C.VoidPtr) (effects) (errors) (foreign "lua_touserdata"))
+      (fn lua_getupvalue ((l Std.Foreign.C.VoidPtr) (index Std.Foreign.C.Int) (n Std.Foreign.C.Int))
+        (returns Std.Foreign.C.VoidPtr) (effects) (errors) (foreign "lua_getupvalue"))
       (fn dlsym ((handle Std.Foreign.C.VoidPtr) (name Std.Foreign.CStr))
         (returns Std.Foreign.C.VoidPtr) (effects) (errors) (foreign "dlsym")))
 
@@ -118,15 +135,23 @@
     (fn pop ((l Std.Foreign.C.VoidPtr) (count Int)) (returns Unit)
       (Raw.lua_settop l (c (- -1 count))))
     (fn push ((l Std.Foreign.C.VoidPtr) (value String)) (returns Unit)
-      (Raw.lua_pushlstring l (Std.String.to_bytes value)))
+      (Raw.lua_pushtext l value))
+    ; A relative stack index after one more value is pushed.
+    (fn below ((index Int)) (returns Int)
+      (if (&& (< index 0) (> index -10000)) (- index 1) index))
     (fn boolean ((l Std.Foreign.C.VoidPtr) (value Bool)) (returns Unit)
       (Raw.lua_pushboolean l (c (if value 1 0))))
     (fn table ((l Std.Foreign.C.VoidPtr) (array Int) (hash Int)) (returns Unit)
       (Raw.lua_createtable l (c array) (c hash)))
+    ; lua_getfield/lua_setfield without a temporary C string: push the key
+    ; and use the equivalent table operations (same metamethods and errors).
     (fn get_field ((l Std.Foreign.C.VoidPtr) (index Int) (key String)) (returns Unit)
-      (Raw.lua_getfield l (c index) (cstr key)))
+      (do (Raw.lua_pushtext l key) (Raw.lua_getfield_pushed l (c (below index)))))
     (fn set_field ((l Std.Foreign.C.VoidPtr) (index Int) (key String)) (returns Unit)
-      (Raw.lua_setfield l (c index) (cstr key)))
+      (do
+        (Raw.lua_pushtext l key)
+        (Raw.lua_insert l (c -2))
+        (Raw.lua_setfield_pushed l (c (below index)))))
     (fn call ((l Std.Foreign.C.VoidPtr) (nargs Int) (nresults Int)) (returns Bool)
       (== (integer (Raw.lua_pcall l (c nargs) (c nresults) (c 0))) 0))
 
@@ -138,11 +163,13 @@
           (let size (Std.Foreign.C.Size.to_int (Raw.lua_objlen l (c index))))
           (if (== size 0) (Std.String.to_bytes "")
             (do
+              ; One memcpy into a fresh zeroed string; Foreign.Buffer would
+              ; zero, fill and copy it again a byte at a time.
               (let src (Raw.lua_tolstring l (c index) (null)))
-              (let buf (Std.Foreign.Buffer.alloc size))
-              (Raw.bcopy src buf)
-              (let data (Std.Foreign.Buffer.to_bytes buf))
-              (Std.Foreign.Buffer.close buf)
+              (let out (Std.Bytes.Buf.new (~capacity size)))
+              (Std.Bytes.Buf.reserve_zeros out (~count size))
+              (let data (Std.Bytes.Buf.take out))
+              (Raw.bcopy_fill src data)
               data)))))
     (fn text ((l Std.Foreign.C.VoidPtr) (index Int)) (returns String)
       (match (Std.Bytes.to_utf8 (bytes l index))
@@ -155,11 +182,25 @@
       (if (< count 0)
         (integer (Raw.lua_error (pointer (Std.Bits.of_int raw))))
         count))
-    (fn callback ((label String)) (returns Std.Foreign.C.VoidPtr)
-      (Raw.dlsym (null) (cstr label)))
+    ; Resolve an exported entry point once; later lookups hit the registry.
+    (fn callback ((l Std.Foreign.C.VoidPtr) (label String)) (returns Std.Foreign.C.VoidPtr)
+      (do
+        (Raw.lua_pushtext l label)
+        (Raw.lua_rawget l (c -10000))
+        (let cached (Raw.lua_touserdata l (c -1)))
+        (pop l 1)
+        (if (!= (Std.Foreign.C.VoidPtr.to_bits cached) 0x0) cached
+          (do
+            (let address (Raw.dlsym (null) (cstr label)))
+            (if (!= (Std.Foreign.C.VoidPtr.to_bits address) 0x0)
+              (do
+                (Raw.lua_pushtext l label)
+                (Raw.lua_pushlightuserdata l address)
+                (Raw.lua_rawset l (c -10000))))
+            address))))
     (fn bind ((l Std.Foreign.C.VoidPtr) (key String) (label String)) (returns Unit)
       (do
-        (let address (callback label))
+        (let address (callback l label))
         (if (!= (Std.Foreign.C.VoidPtr.to_bits address) 0x0)
           (do
             (Raw.lua_pushcclosure l address (c 0))

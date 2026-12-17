@@ -14,7 +14,7 @@
         (if (&& (check_table l entry) (check_table l location))
           (for (key ["lnum" "col" "colend"])
             (do
-              (A.Raw.lua_pushcclosure l (A.callback "ship_cb_picker_assign") (A.c 0))
+              (A.Raw.lua_pushcclosure l (A.callback l "ship_cb_picker_assign") (A.c 0))
               (push_value l entry) (A.push l key) (A.get_field l location key)
               (S.invoke l 3 0))))
         (A.pop l 1)))

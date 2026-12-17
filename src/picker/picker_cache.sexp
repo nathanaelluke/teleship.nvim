@@ -7,7 +7,7 @@
     (fn install_cache ((l L) (target Int)) (returns Unit)
       (do
         (let dest (S.absolute l target))
-        (let loader (A.callback "luaopen_telescope_pickers"))
+        (let loader (A.callback l "luaopen_telescope_pickers"))
         (if (!= (Std.Foreign.C.VoidPtr.to_bits loader) 0x0)
           (for (op [58 59])
             (do
@@ -236,13 +236,13 @@
         (if (Std.Bool.not (check_table l 1)) (do (A.table l 0 0) (A.Raw.lua_replace l (A.c 1))))
         (let cache (cache_list l))
         (let n (length l cache))
-        (if (== n 0) (do (native_notice l "No cached picker(s)." "INFO") 0)
+        (if (== n 0) (do (native_notice l (if gallery "builtin.pickers" "builtin.resume") "No cached picker(s)." "INFO") 0)
           (if gallery (cache_gallery l cache 1)
             (do
               (let i (if (has l 1 "cache_index") (int_field l 1 "cache_index") 1))
               (if (|| (< i 1) (> i n))
                 (do
-                  (native_notice l (++ "Index too large as there are only '" (++ (Std.Int.to_string n) "' pickers cached")) "ERROR")
+                  (native_notice l "builtin.resume" (++ "Index too large as there are only '" (++ (Std.Int.to_string n) "' pickers cached")) "ERROR")
                   0)
                 (do
                   (at l cache i)

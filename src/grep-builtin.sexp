@@ -27,7 +27,7 @@
     (fn possible ((data Std.Bytes) (column Bool) (from Int) (limit Int)) (returns EntryScan)
       (entry_scan (entry_bytes (entry_sub data from limit)) column from
         (EntryScan .phase 0 .row 0 .col 0 .stop -1)))
-    (fn alternate_record ((s Std.Foreign.C.VoidPtr) (raw Std.Bytes) (line_only Bool))
+    (fn alternate_record ((s Std.Foreign.C.VoidPtr) (raw Std.Bytes) (line_only Bool) (cwd_slot Int))
       (returns (Std.Option TelescopeNativeGrep.Hit)) (errors (:preview String))
       (do
         (let size (Std.Bytes.len raw))
@@ -38,7 +38,7 @@
         (if (&& (>= (.stop first) 0) (< (+ 1 (.stop first)) limit)
                 (>= (entry_find raw ":" (+ 1 (.stop first))) 0))
           (do
-            (let cwd (LuaApi.bytes s -10003))
+            (let cwd (LuaApi.bytes s cwd_slot))
             (let (mut from) (+ 1 (.row first)))
             (let (mut attempts) 0)
             (while (&& (< from limit) (< attempts 32))
@@ -57,32 +57,39 @@
                 (set from (+ 1 (.row scan)))
                 (set attempts (+ 1 attempts))))))
         hit))
-    (fn maker ((s Std.Foreign.C.VoidPtr)) (returns Int) (errors (:preview String))
+    ; Pushes the entry for one output record. The upvalues of the maker
+    ; closure arrive as slots (cwd, inner maker) and flags, so a finder can
+    ; also call this directly with a record it already holds as bytes.
+    ; raw_slot is the record as a Lua string, or 0 to push it from raw.
+    (fn make_entry ((s Std.Foreign.C.VoidPtr) (raw Std.Bytes) (raw_slot Int) (cwd Int) (inner Int)
+                    (stock Bool) (line_only Bool) (json Bool)) (returns Unit) (errors (:preview String))
       (do
-        (let raw (LuaApi.bytes s 1))
-        (let json (!= (PV.bool s -10007) 0))
-        (let line_only (!= (PV.bool s -10006) 0))
-        (let decoded (if json (TelescopeNativeGrep.decode raw) (alternate_record s raw line_only)))
+        (let decoded (if json (TelescopeNativeGrep.decode raw) (alternate_record s raw line_only cwd)))
         (match decoded
           ((Std.Option.Some hit)
             (do
               (let original (if json (raw_line hit line_only) raw))
-              (PV.duplicate s -10004)
+              (PV.duplicate s inner)
               (LuaApi.Raw.lua_pushlstring s original)
               ; Only stock factories receive private metadata. User entry
               ; makers receive precisely one ordinary vimgrep record.
-              (if (&& (!= (PV.bool s -10005) 0) (>= (entry_find (.path hit) ":" 0) 0))
+              (if (&& stock (>= (entry_find (.path hit) ":" 0) 0))
                 (do
-                  (NativeGrepUI.entry s hit (LuaApi.bytes s -10003))
+                  (NativeGrepUI.entry s hit (LuaApi.bytes s cwd))
                   (if line_only (do (LuaApi.Raw.lua_pushnil s) (LuaApi.set_field s -2 "col")))
                   (NativeGrepUI.put_bytes s -2 "__telescope_grep_record" original)
                   (PV.call s 2 1))
-                (PV.call s 1 1))
-              1))
-          (_ (do
-               (if json (LuaApi.Raw.lua_pushnil s)
-                 (do (PV.duplicate s -10004) (PV.duplicate s 1) (PV.call s 1 1)))
-               1)))))
+                (PV.call s 1 1))))
+          (_ (if json (LuaApi.Raw.lua_pushnil s)
+               (do
+                 (PV.duplicate s inner)
+                 (if (== raw_slot 0) (LuaApi.Raw.lua_pushlstring s raw) (PV.duplicate s raw_slot))
+                 (PV.call s 1 1)))))))
+    (fn maker ((s Std.Foreign.C.VoidPtr)) (returns Int) (errors (:preview String))
+      (do
+        (make_entry s (LuaApi.bytes s 1) 1 -10003 -10004
+          (!= (PV.bool s -10005) 0) (!= (PV.bool s -10006) 0) (!= (PV.bool s -10007) 0))
+        1))
     (fn base_args ((s Std.Foreign.C.VoidPtr) (opts Int) (defaults Int)) (returns Bool)
       (errors (:preview String))
       (do
@@ -158,7 +165,7 @@
         (LuaApi.push s (if blank "^[[:space:]]*$"
           (if (|| regex (.literal mode)) needle (TelescopeNativeGrep.literal_pattern needle))))
         (PV.duplicate s paths)
-        (LuaApi.Raw.lua_pushcclosure s (LuaApi.callback "ship_cb_native_grep_argv") (LuaApi.c 4))
+        (LuaApi.Raw.lua_pushcclosure s (LuaApi.callback s "ship_cb_native_grep_argv") (LuaApi.c 4))
         (PV.remove s paths)
         (PV.remove s extra)
         (tuple mode empty_open_files)))
@@ -190,7 +197,7 @@
             (LuaApi.boolean s stock)
             (LuaApi.boolean s (.line_only mode))
             (LuaApi.boolean s (.json mode))
-            (LuaApi.Raw.lua_pushcclosure s (LuaApi.callback "ship_cb_native_public_grep_entry") (LuaApi.c 5)))
+            (LuaApi.Raw.lua_pushcclosure s (LuaApi.callback s "ship_cb_native_public_grep_entry") (LuaApi.c 5)))
           (PV.remove s -2))))
     (fn finder ((s Std.Foreign.C.VoidPtr) (opts Int) (base Int) (cwd String) (hidden Bool) (fixed Bool)
                  (needle String) (regex Bool) (visual Bool)) (returns Int) (errors (:preview String))
@@ -335,5 +342,5 @@
     (for (kind ["live_grep" "grep_string"])
       (do
         (LuaApi.boolean s (== kind "grep_string"))
-        (LuaApi.Raw.lua_pushcclosure s (LuaApi.callback "ship_cb_native_public_grep") (LuaApi.c 1))
+        (LuaApi.Raw.lua_pushcclosure s (LuaApi.callback s "ship_cb_native_public_grep") (LuaApi.c 1))
         (LuaApi.set_field s slot kind)))))

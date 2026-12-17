@@ -320,7 +320,7 @@
     (if (em_is_lookup raw) (em_index_thunk raw) (LuaApi.finish raw (ElInvoke.dispatch raw))))
   (fn em_list_install ((l Std.Foreign.C.VoidPtr) (module Int)) (returns Unit)
     (do
-      (LuaApi.Raw.lua_pushcclosure l (LuaApi.callback "ship_cb_list") (em_c 0))
+      (LuaApi.Raw.lua_pushcclosure l (LuaApi.callback l "ship_cb_list") (em_c 0))
       (let loader (em_top l))
       (em_export l module loader "quickfix" 1)
       (em_export l module loader "loclist" 2)
@@ -329,7 +329,7 @@
       (em_set l -2)))
   (fn luaopen_telescope_builtin___diagnostics ((l Std.Foreign.C.VoidPtr)) (returns Int)
     (do
-      (LuaApi.Raw.lua_pushcclosure l (LuaApi.callback "ship_cb_list") (em_c 0))
+      (LuaApi.Raw.lua_pushcclosure l (LuaApi.callback l "ship_cb_list") (em_c 0))
       (let loader (em_top l))
       (let module (em_table l 0 1))
       (em_export l module loader "get" 4)

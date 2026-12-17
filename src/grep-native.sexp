@@ -3,7 +3,156 @@
 (add
   (module TelescopeNativeGrep
     (type Hit (record (.path Std.Bytes) (.text Std.Bytes) (.line Int) (.column Int)))
+    ; ripgrep writes each JSON event with a fixed key order. A match event in
+    ; that exact shape, with text (not base64) fields, is read here in one
+    ; pass. Any other shape returns None and goes through the full parser,
+    ; so both paths give the same Hit for every input.
+    (type Scan (record (.raw Std.Bytes) (.at (mut Int)) (.ok (mut Bool))))
+    (fn scan_byte ((c Scan) (i Int)) (returns Int)
+      (if (< i (Std.Bytes.len (.raw c))) (Std.Byte.to_int (Std.Bytes.at (.raw c) i)) -1))
+    (fn scan_lit ((c Scan) (lit Std.Bytes)) (returns Unit)
+      (if (.ok c)
+        (do
+          (let n (Std.Bytes.len lit))
+          (let at (.at c))
+          (let (mut i) 0)
+          (while (&& (< i n) (== (scan_byte c (+ at i)) (Std.Byte.to_int (Std.Bytes.at lit i))))
+            (set i (+ i 1)))
+          (if (== i n) (set (.at c) (+ at n)) (set (.ok c) false)))))
+    (fn scan_int ((c Scan)) (returns Int)
+      (do
+        (let (mut n) 0)
+        (let (mut digits) 0)
+        (while (&& (.ok c) (>= (scan_byte c (.at c)) 48) (<= (scan_byte c (.at c)) 57))
+          (do
+            (set n (+ (* n 10) (- (scan_byte c (.at c)) 48)))
+            (set digits (+ digits 1))
+            (if (> digits 15) (set (.ok c) false))
+            (set (.at c) (+ (.at c) 1))))
+        (if (|| (== digits 0) (&& (> digits 1) (== (scan_byte c (- (.at c) digits)) 48)))
+          (set (.ok c) false))
+        n))
+    (fn low6 ((n Int)) (returns Int) (- n (* (/ n 64) 64)))
+    (fn scan_hex ((c Scan) (i Int)) (returns Int)
+      (do
+        (let b (scan_byte c i))
+        (if (&& (>= b 48) (<= b 57)) (- b 48)
+          (if (&& (>= b 97) (<= b 102)) (- b 87)
+            (if (&& (>= b 65) (<= b 70)) (- b 55) -1)))))
+    ; The body of a JSON string; .at is just past the opening quote.
+    (fn scan_string ((c Scan)) (returns Std.Bytes)
+      (do
+        (let start (.at c))
+        (let (mut i) start)
+        (let (mut escaped) false)
+        (while (&& (!= (scan_byte c i) 34) (>= (scan_byte c i) 32))
+          (do
+            (if (== (scan_byte c i) 92) (do (set escaped true) (set i (+ i 1))))
+            (set i (+ i 1))))
+        (if (!= (scan_byte c i) 34)
+          (do (set (.ok c) false) (Std.Bytes.empty))
+          (do
+            (set (.at c) (+ i 1))
+            (if (Std.Bool.not escaped)
+              (Std.Clone.clone (Std.Bytes.Slice.raw_take
+                (Std.Bytes.Slice.raw_drop (Std.Bytes.raw_slice (.raw c)) start) (- i start)))
+              (do
+                (let out (Std.Bytes.Buf.new))
+                (let (mut j) start)
+                (while (&& (.ok c) (< j i))
+                  (do
+                    (let b (scan_byte c j))
+                    (if (!= b 92)
+                      (do (Std.Bytes.Buf.push_byte out (Std.Byte.from_int b)) (set j (+ j 1)))
+                      (do
+                        (let e (scan_byte c (+ j 1)))
+                        (match e
+                          ((or 34 92 47) (Std.Bytes.Buf.push_byte out (Std.Byte.from_int e)))
+                          (98 (Std.Bytes.Buf.push_byte out (Std.Byte.from_int 8)))
+                          (102 (Std.Bytes.Buf.push_byte out (Std.Byte.from_int 12)))
+                          (110 (Std.Bytes.Buf.push_byte out (Std.Byte.from_int 10)))
+                          (114 (Std.Bytes.Buf.push_byte out (Std.Byte.from_int 13)))
+                          (116 (Std.Bytes.Buf.push_byte out (Std.Byte.from_int 9)))
+                          (117
+                            (do
+                              (let h0 (scan_hex c (+ j 2)))
+                              (let h1 (scan_hex c (+ j 3)))
+                              (let h2 (scan_hex c (+ j 4)))
+                              (let h3 (scan_hex c (+ j 5)))
+                              (let u (+ (* h0 4096) (+ (* h1 256) (+ (* h2 16) h3))))
+                              ; Surrogates and NUL are left to the full parser.
+                              (if (|| (< h0 0) (< h1 0) (< h2 0) (< h3 0) (== u 0)
+                                      (&& (>= u 55296) (<= u 57343)))
+                                (set (.ok c) false)
+                                (if (< u 128) (Std.Bytes.Buf.push_byte out (Std.Byte.from_int u))
+                                  (if (< u 2048)
+                                    (do
+                                      (Std.Bytes.Buf.push_byte out (Std.Byte.from_int (+ 192 (/ u 64))))
+                                      (Std.Bytes.Buf.push_byte out (Std.Byte.from_int (+ 128 (low6 u)))))
+                                    (do
+                                      (Std.Bytes.Buf.push_byte out (Std.Byte.from_int (+ 224 (/ u 4096))))
+                                      (Std.Bytes.Buf.push_byte out (Std.Byte.from_int (+ 128 (low6 (/ u 64)))))
+                                      (Std.Bytes.Buf.push_byte out (Std.Byte.from_int (+ 128 (low6 u))))))))
+                              (set j (+ j 4))))
+                          (_ (set (.ok c) false)))
+                        (set j (+ j 2))))))
+                (Std.Bytes.Buf.freeze out)))))))
+    ; None: not decided here. Some None: not a match. Some (Some hit): a hit.
+    (fn decode_fast ((raw Std.Bytes)) (returns (Std.Option (Std.Option Hit)))
+      (do
+        (let c (Scan .raw raw .at 0 .ok true))
+        (scan_lit c b"{\"type\":\"")
+        (if (Std.Bool.not (.ok c)) Std.Option.None
+          (do
+            (scan_lit c b"match\",\"data\":{\"path\":{\"text\":\"")
+            (if (Std.Bool.not (.ok c))
+              (if (|| (== (scan_byte c 9) 98) (== (scan_byte c 9) 101) (== (scan_byte c 9) 115)
+                      (== (scan_byte c 9) 99))
+                ; begin, end, summary or context: never a hit.
+                (do
+                  (let d (Scan .raw raw .at 9 .ok true))
+                  (match (scan_byte c 9)
+                    (98 (scan_lit d b"begin\""))
+                    (101 (scan_lit d b"end\""))
+                    (115 (scan_lit d b"summary\""))
+                    (_ (scan_lit d b"context\"")))
+                  (if (.ok d) (Std.Option.Some Std.Option.None) Std.Option.None))
+                Std.Option.None)
+              (do
+                (let path (scan_string c))
+                (scan_lit c b"},\"lines\":{\"text\":\"")
+                (let line (scan_string c))
+                (scan_lit c b"},\"line_number\":")
+                (let lnum (scan_int c))
+                (scan_lit c b",\"absolute_offset\":")
+                (let _ (scan_int c))
+                (scan_lit c b",\"submatches\":[")
+                (let col
+                  (if (== (scan_byte c (.at c)) 93) 0
+                    (do
+                      (scan_lit c b"{\"match\":{\"text\":\"")
+                      (let _ (scan_string c))
+                      (scan_lit c b"},\"start\":")
+                      (scan_int c))))
+                (if (Std.Bool.not (.ok c)) Std.Option.None
+                  (if (|| (== (Std.Bytes.len path) 0) (<= lnum 0) (> col (Std.Bytes.len line)))
+                    (Std.Option.Some Std.Option.None)
+                    (do
+                      (let n (Std.Bytes.len line))
+                      (let end
+                        (if (&& (> n 0) (== (Std.Byte.to_int (Std.Bytes.at line (- n 1))) 10))
+                          (if (&& (> n 1) (== (Std.Byte.to_int (Std.Bytes.at line (- n 2))) 13)) (- n 2) (- n 1))
+                          n))
+                      (Std.Option.Some (Std.Option.Some
+                        (Hit .path path
+                          .text (if (== end n) line
+                                  (Std.Clone.clone (Std.Bytes.Slice.raw_take (Std.Bytes.raw_slice line) end)))
+                          .line lnum .column col))))))))))))
     (fn decode ((raw_event Std.Bytes)) (returns (Std.Option Hit))
+      (match (decode_fast raw_event)
+        ((Std.Option.Some known) known)
+        (_ (decode_full raw_event))))
+    (fn decode_full ((raw_event Std.Bytes)) (returns (Std.Option Hit))
       (match (Std.String.split (rg_parse raw_event) (~on ":"))
         ([filename row col body]
           (Std.Option.Some (Hit .path (ngram_decode filename) .text (ngram_decode body)

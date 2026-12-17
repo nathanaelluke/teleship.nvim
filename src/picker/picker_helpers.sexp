@@ -175,7 +175,7 @@
             (if (Std.Bool.not (check_callback l -1))
               (do
                 (A.pop l 1)
-                (A.Raw.lua_pushcclosure l (A.callback "ship_cb_picker_no_filter") (A.c 0))
+                (A.Raw.lua_pushcclosure l (A.callback l "ship_cb_picker_no_filter") (A.c 0))
                 (assign l -10000 "ship.telescope.default_input_filter" -1)))))
         (A.set_field l obj "_on_input_filter_cb")))
     (fn picker_new ((l L)) (returns Int) (errors :callback)

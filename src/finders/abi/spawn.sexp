@@ -12,9 +12,10 @@
       (if (Std.Bool.not (bool_field l -10007 "draining"))
         (do
           (finder_set_flag l -10007 "draining" true)
-          (finder_vim l "schedule")
+          (let deferred (finder_continuation l -10007))
           (finder_session_closure l 22 -10006 -10007)
-          (finder_call l 1 0))))
+          (if deferred (push_int l 0))
+          (finder_call l (if deferred 2 1) 0))))
 
     (fn finder_schedule ((l Std.Foreign.C.VoidPtr) (op Int)) (returns Int)
       (errors :finder_callback)
@@ -46,26 +47,12 @@
           (do
             (LuaApi.get_field l -10007 "chunks")
             (let queue (LuaApi.top l))
+            ; One stdout read per continuation, as Telescope's unscheduled
+            ; line iterator handles each read whole.
             (at l queue index)
-            (let size (length l -1))
-            (let pos (int_field l -10007 "offset"))
-            (let stop (+ pos 1024))
-            (if (|| (> pos 0) (< stop size))
-              (do
-                (LuaApi.get_field l -10002 "string")
-                (LuaApi.get_field l -1 "sub")
-                (erase l -2)
-                (push_value l (+ queue 1))
-                (push_int l (+ pos 1))
-                (push_int l stop)
-                (finder_call l 3 1)))
-            (if (< stop size)
-              (set_number l -10007 "offset" stop)
-              (do
-                (LuaApi.Raw.lua_pushnil l)
-                (put l queue index)
-                (set_number l -10007 "offset" 0)
-                (set_number l -10007 "head" index)))
+            (LuaApi.Raw.lua_pushnil l)
+            (put l queue index)
+            (set_number l -10007 "head" index)
             (finder_feed l -10006 -10007 (LuaApi.bytes l -1) false)))
         (if (finder_live l -10006 -10007)
           (do

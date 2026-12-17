@@ -331,7 +331,7 @@
     (if (em_is_lookup raw) (em_index_thunk raw) (LuaApi.finish raw (ExInvoke.dispatch raw))))
   (fn em_extra_install ((l Std.Foreign.C.VoidPtr) (module Int)) (returns Unit)
     (do
-      (LuaApi.Raw.lua_pushcclosure l (LuaApi.callback "ship_cb_entry_extra") (em_c 0))
+      (LuaApi.Raw.lua_pushcclosure l (LuaApi.callback l "ship_cb_entry_extra") (em_c 0))
       (let loader (em_top l))
       (em_export l module loader "keymaps" 1)
       (em_export l module loader "highlights" 2)

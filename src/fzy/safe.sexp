@@ -33,10 +33,7 @@
             (LuaApi.pop l 2)))
         (if guarded
           (do
-            (let lookup (LuaApi.callback "ship_cb_safe_index"))
-            (if (== (Std.Foreign.C.VoidPtr.to_bits lookup) 0x0)
-              (bad l "unavailable native field assignment"))
-            (LuaApi.Raw.lua_pushcclosure l lookup (LuaApi.c 0))
+            (push_safe_index l)
             (copy l slot)
             (LuaApi.push l key)
             (copy l value)
@@ -52,27 +49,129 @@
         (let slot (absolute l index))
         (copy l value)
         (set_field l slot key)))
-    (fn get_field ((l Std.Foreign.C.VoidPtr) (index Int) (key String)) (returns Unit) (errors :callback)
+    ; One closure per VM, kept in the registry instead of a fresh closure per
+    ; protected lookup.
+    (fn push_safe_index ((l Std.Foreign.C.VoidPtr)) (returns Unit) (errors :callback)
       (do
+        (LuaApi.push l "telescope.ship_safe_index")
+        (LuaApi.Raw.lua_rawget l (LuaApi.c -10000))
+        (if (!= (LuaApi.type_at l -1) 6)
+          (do
+            (LuaApi.pop l 1)
+            (let lookup (LuaApi.callback l "ship_cb_safe_index"))
+            (if (== (Std.Foreign.C.VoidPtr.to_bits lookup) 0x0)
+              (bad l "unavailable native field lookup"))
+            (LuaApi.Raw.lua_pushcclosure l lookup (LuaApi.c 0))
+            (LuaApi.push l "telescope.ship_safe_index")
+            (copy l -2)
+            (LuaApi.Raw.lua_rawset l (LuaApi.c -10000))))))
+    ; The stock gen_from_file __index (make_entry op 13, em_file_index) only
+    ; does raw reads unless opts.entry_index is set or the key is "path".
+    ; Resolve those raw cases here; any other case returns false with the
+    ; stack unchanged so the caller runs the real metamethod, protected.
+    (fn native_file_index ((l Std.Foreign.C.VoidPtr) (cur Int) (key String)) (returns Bool)
+      (do
+        (let base (LuaApi.top l))
+        (let handler (LuaApi.Raw.lua_tocfunction l (LuaApi.c base)))
+        (let stock (LuaApi.callback l "luaopen_telescope_make_entry"))
+        (if (|| (== key "path")
+                (== (Std.Foreign.C.VoidPtr.to_bits stock) 0x0)
+                (!= (Std.Foreign.C.VoidPtr.to_bits handler) (Std.Foreign.C.VoidPtr.to_bits stock)))
+          false
+          (do
+            (let _ (LuaApi.Raw.lua_getupvalue l (LuaApi.c base) (LuaApi.c 1)))
+            (let op (if (== (LuaApi.type_at l -1) 3) (LuaApi.safe_lua_int l -1) -1))
+            (let _ (LuaApi.Raw.lua_getupvalue l (LuaApi.c base) (LuaApi.c 3)))
+            (let opts (LuaApi.top l))
+            (let opts_kind (LuaApi.type_at l opts))
+            (let plain_opts
+              (if (|| (== opts_kind 0) (&& (== opts_kind 1) (== (LuaApi.integer (LuaApi.Raw.lua_toboolean l (LuaApi.c opts))) 0)))
+                true
+                (if (!= opts_kind 5) false
+                  (do
+                    (LuaApi.push l "entry_index")
+                    (LuaApi.Raw.lua_rawget l (LuaApi.c opts))
+                    (let raw_kind (LuaApi.type_at l -1))
+                    (let falsy (== (LuaApi.integer (LuaApi.Raw.lua_toboolean l (LuaApi.c -1))) 0))
+                    (LuaApi.pop l 1)
+                    (if (!= raw_kind 0) falsy
+                      (if (!= (LuaApi.integer (LuaApi.Raw.lua_getmetatable l (LuaApi.c opts))) 0)
+                        (do (LuaApi.pop l 1) false)
+                        true))))))
+            (let _ (LuaApi.Raw.lua_getupvalue l (LuaApi.c base) (LuaApi.c 4)))
+            (let ctx (LuaApi.top l))
+            (if (|| (!= op 13) (Std.Bool.not plain_opts) (!= (LuaApi.type_at l ctx) 5))
+              (do (LuaApi.Raw.lua_settop l (LuaApi.c base)) false)
+              (do
+                (LuaApi.push l "mt")
+                (LuaApi.Raw.lua_rawget l (LuaApi.c ctx))
+                (let mt (LuaApi.top l))
+                (if (!= (LuaApi.type_at l mt) 5)
+                  (do (LuaApi.Raw.lua_settop l (LuaApi.c base)) false)
+                  (do
+                    (LuaApi.push l key)
+                    (LuaApi.Raw.lua_rawget l (LuaApi.c mt))
+                    (if (== (LuaApi.integer (LuaApi.Raw.lua_toboolean l (LuaApi.c -1))) 0)
+                      (do
+                        (LuaApi.pop l 1)
+                        (if (|| (== key "ordinal") (== key "value") (== key "filename"))
+                          (LuaApi.Raw.lua_rawgeti l (LuaApi.c cur) (LuaApi.c 1))
+                          (LuaApi.Raw.lua_pushnil l))))
+                    true))))))))
+    ; Plain-table __index chains are walked with raw reads, exactly as the
+    ; VM would. Only a function (or other non-table) __index runs, protected.
+    (fn get_field ((l Std.Foreign.C.VoidPtr) (index Int) (key String)) (returns Unit) (errors :callback)
+      (do (let _ (get_field_pure l index key)) ()))
+    ; Same as get_field; false when a Lua __index metamethod had to run.
+    (fn get_field_pure ((l Std.Foreign.C.VoidPtr) (index Int) (key String)) (returns Bool) (errors :callback)
+      (do
+        (let (mut pure) true)
         (let slot (absolute l index))
         (if (== (LuaApi.type_at l slot) 5)
           (do
             (LuaApi.push l key)
+            (let k (LuaApi.top l))
+            (copy l k)
             (LuaApi.Raw.lua_rawget l (LuaApi.c slot))
-            (if (&& (== (LuaApi.type_at l -1) 0)
-                (!= (LuaApi.integer (LuaApi.Raw.lua_getmetatable l (LuaApi.c slot))) 0))
+            (if (== (LuaApi.type_at l -1) 0)
               (do
-                ; Discard the nil and the metatable. __index may be a
-                ; function, a table, or an arbitrarily long chain of both.
-                (LuaApi.pop l 2)
-                (let lookup (LuaApi.callback "ship_cb_safe_index"))
-                (if (== (Std.Foreign.C.VoidPtr.to_bits lookup) 0x0)
-                  (bad l "unavailable native field lookup"))
-                (LuaApi.Raw.lua_pushcclosure l lookup (LuaApi.c 0))
-                (copy l slot)
-                (LuaApi.push l key)
-                (invoke l 2 1))))
-          (LuaApi.Raw.lua_pushnil l))))
+                (LuaApi.pop l 1)
+                (let (mut cur) slot)
+                (let (mut depth) 0)
+                (let (mut done) false)
+                (while (Std.Bool.not done)
+                  (if (== (LuaApi.integer (LuaApi.Raw.lua_getmetatable l (LuaApi.c cur))) 0)
+                    (do (LuaApi.Raw.lua_pushnil l) (set done true))
+                    (do
+                      (LuaApi.push l "__index")
+                      (LuaApi.Raw.lua_rawget l (LuaApi.c -2))
+                      (let kind (LuaApi.type_at l -1))
+                      (if (== kind 0) (set done true)
+                        (if (&& (== kind 5) (< depth 100))
+                          (do
+                            (copy l k)
+                            (LuaApi.Raw.lua_rawget l (LuaApi.c -2))
+                            (if (!= (LuaApi.type_at l -1) 0) (set done true)
+                              (do
+                                (LuaApi.pop l 1)
+                                (set cur (LuaApi.top l))
+                                (set depth (+ depth 1)))))
+                          (if (&& (== kind 6) (native_file_index l cur key)) (set done true)
+                          (do
+                            (LuaApi.pop l 1)
+                            (push_safe_index l)
+                            (copy l cur)
+                            (copy l k)
+                            (invoke l 2 1)
+                            (set pure false)
+                            (set done true))))))))
+                (LuaApi.Raw.lua_replace l (LuaApi.c k))
+                (LuaApi.Raw.lua_settop l (LuaApi.c k)))
+              (do
+                (LuaApi.Raw.lua_replace l (LuaApi.c k))
+                (LuaApi.Raw.lua_settop l (LuaApi.c k)))))
+          (LuaApi.Raw.lua_pushnil l))
+        pure))
     (fn result ((l Std.Foreign.C.VoidPtr) (slot Int) (key String)) (returns Int) (errors :callback)
       (do (get_field l slot key) (LuaApi.top l)))
     (fn push_default ((l Std.Foreign.C.VoidPtr) (index Int) (fallback String)) (returns Unit)

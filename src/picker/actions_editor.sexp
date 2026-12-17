@@ -10,6 +10,34 @@
           (do
             (api l "feedkeys") (PV.vim l "keycode") (A.push l "<C-y>") (S.invoke l 1 1)
             (A.push l "n") (A.boolean l true) (S.invoke l 3 0)))))
+    ; Closing from insert mode leaves a pending stopinsert that moves the
+    ; cursor one column left. Pre-shift it like Telescope does.
+    (fn close_restoring_cursor ((l L) (picker Int)) (returns Unit) (errors :callback)
+      (do
+        (let win (int_field l picker "original_win_id"))
+        (let valid (alive_id l "win" win))
+        (let (mut row) 0)
+        (let (mut col) 0)
+        (if valid
+          (do
+            (api l "win_get_cursor") (push_int l win) (S.invoke l 1 1)
+            (at l -1 1) (set row (at_int l -1)) (A.pop l 1)
+            (at l -1 2) (set col (at_int l -1)) (A.pop l 2)))
+        (let original_mode (field_string l picker "_original_mode"))
+        (close_pum l)
+        (method_if l picker "close" [])
+        (if (&& valid (alive_id l "win" win))
+          (do
+            (api l "get_mode") (S.invoke l 0 1)
+            (let insert (== (field_string l (A.top l) "mode") "i"))
+            (A.pop l 1)
+            (if (&& insert (!= original_mode "i"))
+              (do
+                (api l "win_set_cursor") (push_int l win)
+                (A.table l 2 0)
+                (push_int l row) (put l -2 1)
+                (push_int l (+ col 1)) (put l -2 2)
+                (if (Std.Bool.not (A.call l 2 0)) (A.pop l 1))))))))
     (fn editor_callback ((l L) (op Int)) (returns Int) (errors :callback)
       (match op
         (7 (do (set_top l 0) (push_value l -10006) (close_action l) 0))
@@ -30,7 +58,7 @@
         (match key
           ("nop" 0)
           ("close_pum" (do (close_pum l) 0))
-          ((or "close" "_close") (do (close_pum l) (method_if l picker "close" []) 0))
+          ((or "close" "_close") (do (close_restoring_cursor l picker) 0))
           ("center" (do (action_command l "normal! zz") 0))
           ("open_qflist" (do (action_command l "botright copen") 0))
           ("open_loclist" (do (action_command l "botright lopen") 0))
@@ -65,18 +93,21 @@
 
 (in NativePicker
   (add
-    (fn native_notice ((l L) (text String) (severity String)) (returns Unit) (errors :callback)
+    ; utils.notify(name, { msg = text, level = severity })
+    (fn native_notice ((l L) (name String) (text String) (severity String)) (returns Unit) (errors :callback)
       (do
-        (PV.vim l "notify") (A.push l text) (PV.field l "log" "levels")
+        (PV.vim l "notify") (A.push l (++ "[telescope." (++ name (++ "]: " text))))
+        (PV.field l "log" "levels")
         (A.get_field l -1 severity) (erase l -2)
-        (S.invoke l 2 0)))
+        (A.table l 0 1) (A.push l "telescope.nvim") (A.set_field l -2 "title")
+        (S.invoke l 3 0)))
     (fn execute_selection ((l L) (key String)) (returns Int) (errors :callback)
       (do
         (global_read l "selected_entry")
         (let entry (A.top l))
         (let value (S.result l entry "value"))
         (if (!= (A.type_at l value) 4)
-          (native_notice l "Nothing currently selected" "WARN")
+          (native_notice l (++ "actions." key) "Nothing currently selected" "WARN")
           (do
             (close_action l)
             (if (== key "set_command_line")
@@ -120,7 +151,7 @@
         (let sorter (S.result l picker "sorter"))
         (let tags (S.result l sorter "tags"))
         (if (Std.Bool.not (check_table l tags))
-          (native_notice l "No tag pre-filtering set for this picker" "ERROR")
+          (native_notice l "actions.complete_tag" "No tag pre-filtering set for this picker" "ERROR")
           (do
             (let delimiter (field_string l sorter "_delimiter"))
             (global_read l "current_line")
@@ -151,7 +182,7 @@
                     (A.pop l 1)))))
             (let matches (if reopen all filtered))
             (if (== (length l matches) 0)
-              (native_notice l "No matches found" "INFO")
+              (native_notice l "actions.complete_tag" "No matches found" "INFO")
               (do
                 (api l "win_get_cursor") (push_int l 0) (S.invoke l 1 1)
                 (at l -1 2)

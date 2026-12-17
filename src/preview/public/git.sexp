@@ -1,5 +1,5 @@
 ; All Git preview commands are literal argv. The Ship planner disables
-; external diff, textconv, color and optional writes, including root commits.
+; color and optional writes, including root commits.
 (add
   (module PreviewGit
     (fn supported ((kind String)) (returns Bool) (Std.String.starts_with kind (~prefix "git_")))

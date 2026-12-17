@@ -449,7 +449,7 @@
     (if (em_is_lookup raw) (em_index_thunk raw) (LuaApi.finish raw (EeInvoke.dispatch raw))))
   (fn em_editor_install ((l Std.Foreign.C.VoidPtr) (module Int)) (returns Unit)
     (do
-      (LuaApi.Raw.lua_pushcclosure l (LuaApi.callback "ship_cb_entry_editor") (em_c 0))
+      (LuaApi.Raw.lua_pushcclosure l (LuaApi.callback l "ship_cb_entry_editor") (em_c 0))
       (let loader (em_top l))
       (let (mut op) 1)
       (for (name ["marks" "registers" "jumplist" "tagstack" "vim_options" "spell_suggest"])
@@ -457,7 +457,7 @@
       (em_set l -2)))
   (fn luaopen_telescope__entry_actions ((l Std.Foreign.C.VoidPtr)) (returns Int)
     (do
-      (LuaApi.Raw.lua_pushcclosure l (LuaApi.callback "ship_cb_entry_editor") (em_c 0))
+      (LuaApi.Raw.lua_pushcclosure l (LuaApi.callback l "ship_cb_entry_editor") (em_c 0))
       (let loader (em_top l))
       (let module (em_table l 0 2))
       (em_export l module loader "paste_register" 11)

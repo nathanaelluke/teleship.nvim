@@ -183,7 +183,7 @@
             (match (frame_lifecycle l op) (n n) ((error (:preview msg)) (do (S.bad l msg) 0))))
           ((or 44 45) (maybe_queue_input l (== op 45)))
           ((or 46 47) (input_change l op))
-          ((or 48 49 50 51 52) (process_callback l op))
+          ((or 48 49 50 51 52 89) (process_callback l op))
           ((or 53 54 55)
             (do
               (if (!= op 55) (push_status l 1))

@@ -21,6 +21,9 @@ if args.target:
         raise SystemExit('expected target-neutral Ship IR; verify SDK target ABI')
 aliases=re.findall(r'^define internal i64 @(ship_f\d+\.((?:luaopen_|ship_cb_)\w+))\(i64 %\w+\)',text,re.M)
 if not aliases: raise SystemExit('no LuaJIT entrypoints found in compiler output')
+# The plugin is dlopen()ed once by Neovim and only ever entered on its main
+# thread. Initial-exec TLS avoids a __tls_get_addr call on every GC access.
+text = re.sub(r'\bthread_local global\b', 'thread_local(initialexec) global', text)
 if '@llvm.global_ctors' in text: raise SystemExit('unexpected preexisting ctors')
 text+='\n@llvm.global_ctors = appending global [1 x {i32, ptr, ptr}] [{i32, ptr, ptr} {i32 65535, ptr @rt.context.start, ptr null}]\n'
 text,count=re.subn(r'^@llvm.global_dtors = appending global \[1 x \{ i32, ptr, ptr \}\] \[(.*)\]$',r'@llvm.global_dtors = appending global [2 x { i32, ptr, ptr }] [\1, { i32, ptr, ptr } { i32 65534, ptr @rt.context.finish, ptr null }]',text,flags=re.M)

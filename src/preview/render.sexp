@@ -85,7 +85,7 @@
                     (do
                       (PV.api s "nvim_win_call")
                       (LuaApi.Raw.lua_pushinteger s win)
-                      (LuaApi.Raw.lua_pushcclosure s (LuaApi.callback "ship_cb_preview_center") (LuaApi.c 0))
+                      (LuaApi.Raw.lua_pushcclosure s (LuaApi.callback s "ship_cb_preview_center") (LuaApi.c 0))
                       (PV.call s 2 0))))))))))
     (fn jump ((s Std.Foreign.C.VoidPtr) (buf Int) (opts Int) (size Int)) (returns Unit) (errors (:preview String))
       (do

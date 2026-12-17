@@ -10,17 +10,15 @@ parser.add_argument('--target', choices=('x86_64-linux-gnu', 'aarch64-linux-gnu'
 args = parser.parse_args()
 text = args.ir.read_text()
 if args.target:
-    # The pinned Ship SDK emits the packed Linux x86 epoll_event layout.
-    # AArch64 instead uses the natural 8-byte offset and 16-byte stride.
-    # Only specialize the named ABI type: all SDK field accesses and array
-    # strides are typed getelementptrs. Refuse ambiguous or changed SDK IR.
-    packed = '%rt.epoll.event = type <{ i32, i64 }>'
-    if re.findall(r'^%rt\.epoll\.event\s*=.*$', text, re.M) != [packed]:
-        raise SystemExit('unexpected Ship epoll_event layout; verify SDK target ABI')
+    # Ship now leaves OS structs such as epoll_event to its C runtime
+    # (ship_rt_reactor_*), which clang compiles for the real target. The IR
+    # must stay target-neutral and must not carry its own epoll layout.
+    if re.search(r'^%rt\.epoll\.', text, re.M):
+        raise SystemExit('unexpected inline Ship epoll layout; verify SDK target ABI')
+    if not re.search(r'^declare .*@ship_rt_reactor_wait\(', text, re.M):
+        raise SystemExit('expected Ship C runtime reactor; verify SDK version')
     if re.search(r'^target (triple|datalayout)\b', text, re.M):
         raise SystemExit('expected target-neutral Ship IR; verify SDK target ABI')
-    if args.target == 'aarch64-linux-gnu':
-        text = text.replace(packed, '%rt.epoll.event = type { i32, i64 }', 1)
 aliases=re.findall(r'^define internal i64 @(ship_f\d+\.((?:luaopen_|ship_cb_)\w+))\(i64 %\w+\)',text,re.M)
 if not aliases: raise SystemExit('no LuaJIT entrypoints found in compiler output')
 if '@llvm.global_ctors' in text: raise SystemExit('unexpected preexisting ctors')

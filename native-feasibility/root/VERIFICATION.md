@@ -12,7 +12,12 @@
   epoll record and retains the native linker's unwind table. This is not a
   hardware performance or physical ARM64 validation. When running under
   emulation, external host programs such as clangd and ripgrep ran on the host.
-- Official Ship nightly: `43706f6c3cecb1d43951db14a36f3609`.
+- Official Ship nightly: `c22fa7bb3bd2043d531ec18d87b5b1bd` (2026-12-15).
+  This nightly moved OS access (epoll, files, processes) into a C runtime,
+  `bootstrap/vendor/runtime_posix`, which `build.sh` now compiles and links
+  into the plugin. Rechecked on Linux x86-64 with glibc, Neovim 0.13.0 and
+  Clang 23: `check.sh` and all 260 upstream tests pass. Earlier results below
+  were recorded on nightly `43706f6c3cecb1d43951db14a36f3609`.
 
 The runtime uses the stock LuaJIT C ABI. Ship implements the plugin, including
 its Lua-facing APIs. User-supplied Lua, external extension code, and Lua

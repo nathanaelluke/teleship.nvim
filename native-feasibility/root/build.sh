@@ -32,8 +32,22 @@ done
   "$here/grep-native.sexp" "$here/grep-live.sexp" "$here/grep-builtin.sexp" "$here/module-roots.sexp" "$here/config-native.sexp" "$here/config-descriptions.sexp" "$here/editor-sources.sexp" "$here/editor-pickers.sexp" "$here/file-builtin.sexp" "$here/health-native.sexp" > "$tmp/files.ll"
 python3 "$n/fzy/audit_ir.py" "$tmp/files.ll"
 python3 "$n/fzy/link.py" --target "$target" "$tmp/files.ll" > "$tmp/files-linked.ll"
+# Ship's OS runtime is a C library shipped with the compiler source
+# (bootstrap/vendor/runtime_posix). Build it with the same flags shipc uses,
+# hidden so its symbols stay inside the plugin and away from Neovim.
+: "${SHIP_SDK:=$(CDPATH= cd -- "$(dirname -- "$SHIP_C")/.." && pwd)}"
+vendor="$SHIP_SDK/bootstrap/vendor"
+if [ ! -f "$vendor/runtime_posix/rt_os_posix.c" ]; then
+  echo "Ship runtime not found under $vendor; set SHIP_SDK to the Ship source tree" >&2
+  exit 1
+fi
+rt_flags="--target=$target -std=c11 -O2 -fPIC -fno-omit-frame-pointer -Wno-unused-function -fvisibility=hidden -pthread -I $vendor/runtime_common -I $vendor/runtime_posix"
+# shellcheck disable=SC2086
+"$CLANG" $rt_flags -c "$vendor/runtime_posix/rt_os_posix.c" -o "$tmp/rt_os_posix.o"
+# shellcheck disable=SC2086
+"$CLANG" $rt_flags -c "$vendor/runtime_posix/rt_fiber_ctx.S" -o "$tmp/rt_fiber_ctx.o"
 so="$stage/lua/ship_native_files.so"
-set -- -x ir "$tmp/files-linked.ll" -shared -O1 -fPIC -o "$so"
+set -- -x ir "$tmp/files-linked.ll" -x none "$tmp/rt_os_posix.o" "$tmp/rt_fiber_ctx.o" -shared -O1 -fPIC -o "$so"
 if [ "$target" = aarch64-linux-gnu ]; then
   # Native: TELESCOPE_TARGET=aarch64-linux-gnu sh build.sh OUT
   # Debian cross: add TELESCOPE_ARM64_LIBDIR=/usr/aarch64-linux-gnu/lib

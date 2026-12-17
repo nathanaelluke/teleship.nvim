@@ -14,7 +14,7 @@ export NVIM=${NVIM:-"$root/nvim-linux-x86_64/bin/nvim"}
 export PATH="$root/deps/usr/lib/llvm-19/bin:$PATH"
 mkdir -p "$dest/source/port" "$dest/source/native-feasibility"
 cp -R "$root/port/ship" "$root/port/data" "$root/port/LICENSE" "$root/port/UPSTREAM" "$dest/source/port/"
-cp "$here/README.md" "$dest/source/README.md"
+cp "$root/README.md" "$dest/source/README.md"
 cp "$root/port/LICENSE" "$dest/source/LICENSE"
 cp "$here/VERIFICATION.md" "$dest/source/VERIFICATION.md"
 # This is an assertion fixture for an unchanged third-party plugin, not runtime code.

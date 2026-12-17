@@ -10,7 +10,7 @@ mkdir -- "$2"
 out=$(CDPATH= cd -- "$2" && pwd)
 test -s "$snap/runtime/lua/ship_native_files.so"
 test -s "$snap/source/README.md"
-name=${TELESCOPE_RELEASE_LABEL:-telescope-ship}
+name=${TELESCOPE_RELEASE_LABEL:-teleship.nvim}
 case "$name" in (*[!a-zA-Z0-9_.-]*|.|..|-*) echo "invalid TELESCOPE_RELEASE_LABEL" >&2; exit 2;; esac
 arch=$(python3 - "$snap/runtime/lua/ship_native_files.so" <<'ARCH'
 import sys

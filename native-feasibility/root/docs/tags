@@ -6,8 +6,6 @@ Layout:update()	telescope.txt	/*Layout:update()*
 TelescopeLayout	telescope.txt	/*TelescopeLayout*
 TelescopeWindow	telescope.txt	/*TelescopeWindow*
 TelescopeWindowBorder	telescope.txt	/*TelescopeWindowBorder*
-telescope-ship	telescope-ship.txt	/*telescope-ship*
-telescope-ship.txt	telescope-ship.txt	/*telescope-ship.txt*
 telescope.actions	telescope.txt	/*telescope.actions*
 telescope.actions.add_selected_to_loclist()	telescope.txt	/*telescope.actions.add_selected_to_loclist()*
 telescope.actions.add_selected_to_qflist()	telescope.txt	/*telescope.actions.add_selected_to_qflist()*
@@ -271,3 +269,5 @@ telescope.utils.flatten()	telescope.txt	/*telescope.utils.flatten()*
 telescope.utils.notify()	telescope.txt	/*telescope.utils.notify()*
 telescope.utils.path_expand()	telescope.txt	/*telescope.utils.path_expand()*
 telescope.utils.transform_path()	telescope.txt	/*telescope.utils.transform_path()*
+teleship	teleship.txt	/*teleship*
+teleship.txt	teleship.txt	/*teleship.txt*

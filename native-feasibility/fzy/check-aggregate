@@ -1,0 +1,21 @@
+#!/bin/sh
+set -eu
+ulimit -c 0
+d=$(CDPATH= cd -- "$(dirname -- "$0")" && pwd)
+root=$(CDPATH= cd -- "$d/../.." && pwd)
+runtime="${1:-$root/native-feasibility/root/runtime-aggregate}"
+case "$runtime" in /*) ;; *) runtime="$PWD/$runtime";; esac
+if [ -z "${NVIM:-}" ]; then
+  NVIM="$root/nvim-linux-x86_64/bin/nvim"
+  if [ ! -x "$NVIM" ]; then NVIM=nvim; fi
+fi
+export NATIVE_COMBINED=1
+: "${UPSTREAM_DIR:=$root/upstream}" "${PLENARY_DIR:=$root/plenary}"
+export UPSTREAM_DIR PLENARY_DIR TELESCOPE_TEST_RTP="$runtime"
+for kind in command cmdline sorters fzy find-files editor-actions events; do
+  echo "Native aggregate: $kind"
+  set --
+  # Only the pinned sorter oracle needs Plenary, never the Ship implementation.
+  if [ "$kind" = sorters ]; then set -- --cmd 'lua vim.opt.rtp:prepend(vim.env.PLENARY_DIR)'; fi
+  "$NVIM" --headless -i NONE -u NONE "$@" --cmd 'lua vim.opt.rtp:prepend(vim.env.TELESCOPE_TEST_RTP)' -l "$d/tests/$kind.lua"
+done

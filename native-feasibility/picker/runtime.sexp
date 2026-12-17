@@ -1,0 +1,102 @@
+; Native session bridge. A module loader obtains its own C entry from the
+; LuaJIT debug ABI. Each callback captures operation, loader, and method table
+; as ordinary VM upvalues. No external function-pointer map or registry IDs.
+(add
+  (module NativePicker
+    (fn push_value ((l Std.Foreign.C.VoidPtr) (index Int)) (returns Unit)
+      (LuaApi.Raw.lua_pushvalue l (LuaApi.c index)))
+    (fn push_int ((l Std.Foreign.C.VoidPtr) (value Int)) (returns Unit)
+      (LuaApi.Raw.lua_pushinteger l value))
+    (fn at_int ((l Std.Foreign.C.VoidPtr) (index Int)) (returns Int)
+      (LuaApi.safe_lua_int l index))
+    (fn at_bool ((l Std.Foreign.C.VoidPtr) (index Int)) (returns Bool)
+      (!= (LuaApi.integer (LuaApi.Raw.lua_toboolean l (LuaApi.c index))) 0))
+    (fn set_top ((l Std.Foreign.C.VoidPtr) (n Int)) (returns Unit)
+      (LuaApi.Raw.lua_settop l (LuaApi.c n)))
+    (fn erase ((l Std.Foreign.C.VoidPtr) (index Int)) (returns Unit)
+      (LuaApi.Raw.lua_remove l (LuaApi.c index)))
+    (fn length ((l Std.Foreign.C.VoidPtr) (index Int)) (returns Int)
+      (Std.Foreign.C.Size.to_int (LuaApi.Raw.lua_objlen l (LuaApi.c index))))
+    (fn equal ((l Std.Foreign.C.VoidPtr) (a Int) (b Int)) (returns Bool)
+      (!= (LuaApi.integer (LuaApi.Raw.lua_rawequal l (LuaApi.c a) (LuaApi.c b))) 0))
+    (fn key_get ((l Std.Foreign.C.VoidPtr) (tab Int)) (returns Unit)
+      (LuaApi.Raw.lua_rawget l (LuaApi.c tab)))
+    (fn key_set ((l Std.Foreign.C.VoidPtr) (tab Int)) (returns Unit)
+      (LuaApi.Raw.lua_rawset l (LuaApi.c tab)))
+    (fn at ((l Std.Foreign.C.VoidPtr) (tab Int) (item Int)) (returns Unit)
+      (LuaApi.Raw.lua_rawgeti l (LuaApi.c tab) (LuaApi.c item)))
+    (fn put ((l Std.Foreign.C.VoidPtr) (tab Int) (item Int)) (returns Unit)
+      (LuaApi.Raw.lua_rawseti l (LuaApi.c tab) (LuaApi.c item)))
+    (fn advance ((l Std.Foreign.C.VoidPtr) (tab Int)) (returns Bool)
+      (!= (LuaApi.integer (LuaApi.Raw.lua_next l (LuaApi.c tab))) 0))
+    (fn int_field ((l Std.Foreign.C.VoidPtr) (index Int) (key String)) (returns Int)
+      (do
+        (LuaApi.get_field l index key)
+        (let value (at_int l -1))
+        (LuaApi.pop l 1)
+        value))
+    (fn bool_field ((l Std.Foreign.C.VoidPtr) (index Int) (key String)) (returns Bool)
+      (do
+        (LuaApi.get_field l index key)
+        (let value (at_bool l -1))
+        (LuaApi.pop l 1)
+        value))
+    ; These setters intentionally require an absolute table index.
+    (fn assign ((l Std.Foreign.C.VoidPtr) (tab Int) (key String) (index Int)) (returns Unit)
+      (do (push_value l index) (LuaApi.set_field l tab key)))
+    (fn set_number ((l Std.Foreign.C.VoidPtr) (tab Int) (key String) (value Int)) (returns Unit)
+      (do (push_int l value) (LuaApi.set_field l tab key)))
+    (fn clear ((l Std.Foreign.C.VoidPtr) (tab Int) (key String)) (returns Unit)
+      (do (LuaApi.Raw.lua_pushnil l) (LuaApi.set_field l tab key)))
+    (fn failure ((l Std.Foreign.C.VoidPtr) (message String)) (returns Int)
+      (do (LuaApi.push l message) -1))
+    (fn bad_key ((l Std.Foreign.C.VoidPtr) (slot Int)) (returns Bool)
+      (|| (<= (LuaApi.type_at l slot) 0)
+          (&& (== (LuaApi.type_at l slot) 3)
+            (Std.Float.is_nan (LuaApi.Raw.lua_tonumber l (LuaApi.c slot))))))
+    (fn bad_key_error ((l Std.Foreign.C.VoidPtr) (slot Int)) (returns Int)
+      (failure l (if (<= (LuaApi.type_at l slot) 0) "table index is nil" "table index is NaN")))
+    (fn check_table ((l Std.Foreign.C.VoidPtr) (slot Int)) (returns Bool)
+      (== (LuaApi.type_at l slot) 5))
+    (fn check_callback ((l Std.Foreign.C.VoidPtr) (slot Int)) (returns Bool)
+      (== (LuaApi.type_at l slot) 6))
+    (fn require_module ((l Std.Foreign.C.VoidPtr) (name String)) (returns Bool)
+      (do
+        (LuaApi.get_field l -10002 "require")
+        (LuaApi.push l name)
+        (LuaApi.call l 1 1)))
+
+    ; The userdata is scratch space for lua_Debug, not a Ship pointer shared
+    ; with the editor. LuaJIT's 64-bit record fits well within this allocation.
+    (fn capture ((l Std.Foreign.C.VoidPtr)) (returns Bool)
+      (do
+        (let data (LuaApi.Raw.lua_newuserdata l (Std.Foreign.C.Size.from_int 512)))
+        (if (== (LuaApi.integer (LuaApi.Raw.lua_getstack l (LuaApi.c 0) data)) 0)
+          false
+          (!= (LuaApi.integer (LuaApi.Raw.lua_getinfo l (LuaApi.cstr "f") data)) 0))))
+    ; Input stack suffix: loader, module. The binding has three upvalues:
+    ; operation (-10003), loader (-10004), module (-10005).
+    (fn bind ((l Std.Foreign.C.VoidPtr) (key String) (op Int)) (returns Unit)
+      (do
+        (let address (LuaApi.Raw.lua_tocfunction l (LuaApi.c -2)))
+        (push_int l op)
+        (push_value l -3)
+        (push_value l -3)
+        (LuaApi.Raw.lua_pushcclosure l address (LuaApi.c 3))
+        (LuaApi.set_field l -2 key)))
+    (fn class_index ((l Std.Foreign.C.VoidPtr)) (returns Unit)
+      (do (push_value l -1) (LuaApi.set_field l -2 "__index")))
+    (fn instance ((l Std.Foreign.C.VoidPtr) (slots Int)) (returns Unit)
+      (do
+        (LuaApi.table l 0 slots)
+        (push_value l -10005)
+        (let ignored (LuaApi.Raw.lua_setmetatable l (LuaApi.c -2)))
+        (do)))
+    (fn nested ((l Std.Foreign.C.VoidPtr) (op Int)) (returns Unit)
+      (do
+        (push_int l op)
+        (push_value l -10004)
+        (push_value l -10005)))
+    (fn finish_closure ((l Std.Foreign.C.VoidPtr) (extra Int)) (returns Unit)
+      (LuaApi.Raw.lua_pushcclosure l (LuaApi.Raw.lua_tocfunction l (LuaApi.c -10004))
+        (LuaApi.c (+ 3 extra))))))

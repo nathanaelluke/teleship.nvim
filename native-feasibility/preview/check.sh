@@ -1,0 +1,16 @@
+#!/usr/bin/env bash
+set -eu -o pipefail
+cd "$(dirname "$0")/../.."
+p="$PWD/native-feasibility/preview"
+export XDG_STATE_HOME="$p/out/state" XDG_CACHE_HOME="$p/out/cache" XDG_DATA_HOME="$p/out/data" XDG_CONFIG_HOME="$p/out/config"
+export TELESCOPE_TEST_RTP="$p/out"
+export PREVIEW_FIXTURE="$p/out/raw fixture"
+printf 'a\r\nbébé\r\n\nz\000!b\377' > "$PREVIEW_FIXTURE"
+"${NVIM:-nvim-linux-x86_64/bin/nvim}" --headless -i NONE -u NONE --cmd 'lua vim.opt.rtp:prepend(vim.env.TELESCOPE_TEST_RTP)' -l "$p/verify.lua"
+"${NVIM:-nvim-linux-x86_64/bin/nvim}" --headless -i NONE -u NONE --cmd 'lua vim.opt.rtp:prepend(vim.env.TELESCOPE_TEST_RTP)' -l "$p/public-verify.lua"
+"${NVIM:-nvim-linux-x86_64/bin/nvim}" --headless -i NONE -u NONE --cmd 'lua vim.opt.rtp:prepend(vim.env.TELESCOPE_TEST_RTP)' -l "$p/file-verify.lua"
+"${NVIM:-nvim-linux-x86_64/bin/nvim}" --headless -i NONE -u NONE --cmd 'lua vim.opt.rtp:prepend(vim.env.TELESCOPE_TEST_RTP)' -l "$p/directory-verify.lua"
+"${NVIM:-nvim-linux-x86_64/bin/nvim}" --headless -i NONE -u NONE --cmd 'lua vim.opt.rtp:prepend(vim.env.TELESCOPE_TEST_RTP)' -l "$p/utils-verify.lua"
+"${NVIM:-nvim-linux-x86_64/bin/nvim}" --headless -i NONE -u NONE --cmd 'lua vim.opt.rtp:prepend(vim.env.TELESCOPE_TEST_RTP)' -l "$p/search-verify.lua"
+"${NVIM:-nvim-linux-x86_64/bin/nvim}" --headless -i NONE -u NONE --cmd 'lua vim.opt.rtp:prepend(vim.env.TELESCOPE_TEST_RTP)' -l "$p/git-verify.lua"
+"${NVIM:-nvim-linux-x86_64/bin/nvim}" --headless -i NONE -u NONE --cmd 'lua vim.opt.rtp:prepend(vim.env.TELESCOPE_TEST_RTP)' -l "$p/editor-verify.lua"

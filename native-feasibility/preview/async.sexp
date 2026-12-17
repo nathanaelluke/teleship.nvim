@@ -1,0 +1,233 @@
+; Lua owns each in-flight request through the native callback's single
+; upvalue. No Ship pointer or temporary buffer crosses a libuv boundary.
+(add
+  (module PreviewAsync
+    (fn jobs ((s Std.Foreign.C.VoidPtr)) (returns Unit)
+      (do
+        (LuaApi.get_field s -10000 "telescope.native.preview.jobs")
+        (if (!= (LuaApi.type_at s -1) 5)
+          (do
+            (LuaApi.pop s 1)
+            (LuaApi.table s 0 4)
+            (PV.duplicate s -1)
+            (LuaApi.set_field s -10000 "telescope.native.preview.jobs")))))
+    (fn forget ((s Std.Foreign.C.VoidPtr) (buf Int) (kill Bool)) (returns Unit)
+      (do
+        (jobs s)
+        (let table_idx (LuaApi.top s))
+        (PV.rawget s table_idx buf)
+        (LuaApi.Raw.lua_pushnil s)
+        (PV.put s table_idx buf)
+        (if (&& kill (PreviewSource.is_table s -1))
+          (do
+            (PV.optional s -1 "kill")
+            (PV.duplicate s -2)
+            (LuaApi.Raw.lua_pushinteger s 15)
+            (if (Std.Bool.not (LuaApi.call s 2 0)) (LuaApi.pop s 1))))
+        (LuaApi.pop s 2)))
+    ; A host process factory may run arbitrary callbacks before returning
+    ; its handle. Do not overwrite a newer job installed by such reentry.
+    (fn track ((s Std.Foreign.C.VoidPtr) (ctx Int)) (returns Unit)
+      (do
+        (let handle (LuaApi.top s))
+        (let buf (PreviewSource.int_option s ctx "buf" -1))
+        (let ticket (PreviewSource.int_option s ctx "ticket" 0))
+        (if (== (NativePreview.serial s buf false) ticket)
+          (do
+            (jobs s)
+            (PV.duplicate s handle)
+            (PV.put s -2 buf)
+            (LuaApi.pop s 1))
+          (if (PreviewSource.is_table s handle)
+            (do
+              (PV.optional s handle "kill")
+              (PV.duplicate s handle)
+              (LuaApi.Raw.lua_pushinteger s 15)
+              (if (Std.Bool.not (LuaApi.call s 2 0)) (LuaApi.pop s 1)))))
+        (LuaApi.pop s 1)))
+    (fn schedule ((s Std.Foreign.C.VoidPtr) (ctx Int) (stage String)) (returns Unit)
+      (errors (:preview String))
+      (do
+        (PreviewSource.put_str s ctx "stage" stage)
+        (PV.vim s "schedule_wrap")
+        (let address (LuaApi.callback "ship_cb_preview_finish"))
+        (if (== (Std.Foreign.C.VoidPtr.to_bits address) 0x0)
+          (error (:preview "missing native preview callback")))
+        (PV.duplicate s ctx)
+        (LuaApi.Raw.lua_pushcclosure s address (LuaApi.c 1))
+        (PV.call s 1 1)))
+    (fn send ((s Std.Foreign.C.VoidPtr) (ctx Int) (stage String) (n Int)) (returns Unit)
+      (errors (:preview String))
+      (do
+        (schedule s ctx stage)
+        (PreviewSource.uv_call s (+ n 1))
+        (LuaApi.pop s 1)))
+    (fn issue_read ((s Std.Foreign.C.VoidPtr) (ctx Int)) (returns Unit)
+      (errors (:preview String))
+      (do
+        (let fd (PreviewSource.int_option s ctx "fd" -1))
+        (let offset (PreviewSource.int_option s ctx "offset" 0))
+        (let left (- (PreviewSource.int_option s ctx "size" 0) offset))
+        (PV.field s "uv" "fs_read")
+        (LuaApi.Raw.lua_pushinteger s fd)
+        (LuaApi.Raw.lua_pushinteger s (if (> left 1048576) 1048576 left))
+        (LuaApi.Raw.lua_pushinteger s offset)
+        (send s ctx "read" 3)))
+    (fn close ((s Std.Foreign.C.VoidPtr) (ctx Int)) (returns Unit)
+      (do
+        (let fd (PreviewSource.int_option s ctx "fd" -1))
+        (if (>= fd 0)
+          (do
+            (PreviewSource.put_int s ctx "fd" -1)
+            (PV.field s "uv" "fs_close")
+            (LuaApi.Raw.lua_pushinteger s fd)
+            (if (Std.Bool.not (LuaApi.call s 1 0)) (LuaApi.pop s 1))))))
+    (fn receive_file ((s Std.Foreign.C.VoidPtr) (ctx Int) (stage String) (opts Int)) (returns Bool)
+      (errors (:preview String))
+      (do
+        (if (!= (LuaApi.type_at s 1) 0) (error (:preview (LuaApi.text s 1))))
+        (match stage
+          ("stat"
+            (do
+              (let kind (PreviewSource.str_option s 2 "type" ""))
+              (let size (PreviewSource.int_option s 2 "size" -1))
+              (if (== kind "directory") (PreviewDirectory.start s ctx)
+                (do
+                  (if (|| (!= kind "file") (< size 0)) (error (:preview "Not a regular file")))
+                  (PreviewSource.put_int s ctx "size" size)
+                  (PreviewFile.begin s ctx opts)))
+              false))
+          ("open"
+            (do
+              (LuaApi.table s 0 0)
+              (LuaApi.set_field s ctx "parts")
+              (if (> (PreviewSource.int_option s ctx "size" 0) 0)
+                (do (issue_read s ctx) false)
+                (do (close s ctx) (LuaApi.table s 0 0) true))))
+          ("read"
+            (do
+              (let n (PV.length s 2))
+              (let offset (+ n (PreviewSource.int_option s ctx "offset" 0)))
+              (PreviewSource.put_int s ctx "offset" offset)
+              (LuaApi.get_field s ctx "parts")
+              (let parts (LuaApi.top s))
+              (PV.duplicate s 2)
+              (PV.put s parts (+ (PV.length s parts) 1))
+              (if (&& (> n 0) (< offset (PreviewSource.int_option s ctx "size" 0)))
+                (do (issue_read s ctx) false)
+                (do
+                  (close s ctx)
+                  (LuaApi.get_field s -10002 "table")
+                  (LuaApi.get_field s -1 "concat")
+                  (PV.duplicate s parts)
+                  (PV.call s 1 1)
+                  (let bytes (LuaApi.bytes s -1))
+                  (if (PreviewFile.split s bytes opts) true
+                    (do (PreviewFile.issue s ctx opts "timeout") false))))))
+          (_ (error (:preview "unknown preview stage"))))))
+    (fn receive ((s Std.Foreign.C.VoidPtr) (ctx Int) (opts Int) (buf Int) (ticket Int)) (returns Unit)
+      (errors (:preview String))
+      (do
+        (let stage (PreviewSource.str_option s ctx "stage" ""))
+        ; Capture an fd before the serial check so even a stale open closes.
+        (if (&& (== stage "open") (== (LuaApi.type_at s 2) 3))
+          (PreviewSource.put_int s ctx "fd" (PV.num s 2)))
+        (NativePreview.current s buf ticket)
+        (let ready
+          (if (== stage "command")
+            (do
+              (forget s buf false)
+              (PreviewSource.command_result s 1)
+              true)
+            (if (== stage "mime")
+              (do (PreviewFile.mime_done s ctx opts) false)
+              (if (Std.String.starts_with stage (~prefix "dir"))
+                (do (PreviewDirectory.step s ctx opts stage) false)
+                (if (Std.String.starts_with stage (~prefix "job_"))
+                  (do (PreviewUtils.job_step s ctx opts buf stage) false)
+                  (receive_file s ctx stage opts))))))
+        (if ready
+          (if (== stage "command") (NativePreview.write s buf opts ticket (LuaApi.top s))
+            (PreviewFile.finish s ctx opts buf ticket (LuaApi.top s))))))
+    (fn finish ((s Std.Foreign.C.VoidPtr)) (returns Int)
+      (do
+        (let _ (LuaApi.Raw.lua_checkstack s (LuaApi.c 64)))
+        (PV.duplicate s -10003)
+        (let ctx (LuaApi.top s))
+        (let buf (PreviewSource.int_option s ctx "buf" 0))
+        (let ticket (PreviewSource.int_option s ctx "ticket" 0))
+        (LuaApi.get_field s ctx "opts")
+        (let opts (LuaApi.top s))
+        (match (receive s ctx opts buf ticket)
+          (_ 0)
+          ((error (:preview reason))
+            (do
+              (close s ctx)
+              (if (&& (== (NativePreview.serial s buf false) ticket)
+                      (!= reason "invalid preview buffer"))
+                (do
+                  (if (PreviewSource.bool_option s opts "_clear_failed_preview" false)
+                    (do
+                      (LuaApi.table s 0 0)
+                      (match (NativePreview.write s buf opts ticket (LuaApi.top s))
+                        (_ ()) ((error _) ()))))
+                  (PV.optional s opts "on_error")
+                  (if (PreviewSource.is_function s -1)
+                    (do
+                      (LuaApi.push s reason)
+                      (LuaApi.Raw.lua_pushinteger s buf)
+                      (let _ (LuaApi.call s 2 0))))))
+              0)))))
+    (fn request ((s Std.Foreign.C.VoidPtr) (source Int) (opts Int) (buf Int) (command Bool))
+      (returns Int) (errors (:preview String))
+      (do
+        (if (<= buf 0) (error (:preview "expected an explicit preview buffer")))
+        (let ticket (NativePreview.serial s buf true))
+        (NativePreview.current s buf ticket)
+        (LuaApi.table s 0 10)
+        (let ctx (LuaApi.top s))
+        (PreviewSource.put_int s ctx "buf" buf)
+        (PreviewSource.put_int s ctx "ticket" ticket)
+        (PV.duplicate s opts)
+        (LuaApi.set_field s ctx "opts")
+        (PV.duplicate s source)
+        (LuaApi.set_field s ctx "source")
+        (if command
+          (do
+            (if (|| (Std.Bool.not (PreviewSource.is_table s source)) (== (PV.length s source) 0))
+              (error (:preview "expected a nonempty argv list")))
+            (PV.vim s "system")
+            (PV.duplicate s source)
+            (LuaApi.table s 0 3)
+            (for (field ["cwd" "env" "timeout"])
+              (do
+                (PV.optional s opts field)
+                (LuaApi.set_field s -2 field)))
+            (schedule s ctx "command")
+            (PV.call s 3 1)
+            (track s ctx))
+          (do
+            (if (!= (LuaApi.type_at s source) 4) (error (:preview "expected a file path")))
+            (PreviewFile.defaults s opts)
+            (PV.field s "uv" "fs_stat")
+            (PV.duplicate s source)
+            (send s ctx "stat" 1)))
+        ticket))
+    (fn launch ((s Std.Foreign.C.VoidPtr) (command Bool)) (returns Int)
+      (errors (:preview String))
+      (do
+        (if (!= (LuaApi.type_at s 2) 3) (error (:preview "missing preview buffer")))
+        (let buf (PV.num s 2))
+        (if (<= buf 0) (error (:preview "expected an explicit preview buffer")))
+        (if (Std.Bool.not (PreviewSource.is_table s 3))
+          (do (PV.resize s 2) (LuaApi.table s 0 0)))
+        (let ticket (request s 1 3 buf command))
+        (LuaApi.Raw.lua_pushinteger s ticket)
+        1))
+    (fn start ((s Std.Foreign.C.VoidPtr) (command Bool)) (returns Int)
+      (match (launch s command)
+        (count count)
+        ((error (:preview reason)) (PV.failure s reason)))))
+  (fn ship_cb_preview_finish ((s Std.Foreign.C.VoidPtr)) (returns Int) (PreviewAsync.finish s))
+  (fn ship_cb_preview_file_async ((s Std.Foreign.C.VoidPtr)) (returns Int) (PreviewAsync.start s false))
+  (fn ship_cb_preview_command_async ((s Std.Foreign.C.VoidPtr)) (returns Int) (PreviewAsync.start s true)))

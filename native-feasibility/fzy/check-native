@@ -1,0 +1,15 @@
+#!/bin/sh
+set -eu
+d=$(CDPATH= cd -- "$(dirname -- "$0")" && pwd)
+root=$(CDPATH= cd -- "$d/../.." && pwd)
+runtime="${1:-$root/native-feasibility/root/runtime-aggregate}"
+case "$runtime" in /*) ;; *) runtime="$PWD/$runtime";; esac
+[ -f "$runtime/lua/ship_native_files.so" ] || { echo 'Build the native aggregate first' >&2; exit 1; }
+tmp=$(mktemp -d)
+trap 'rm -rf -- "$tmp"' EXIT
+export INTEGRATED_TAGS=1 ACTION_TAGS=1
+export XDG_DATA_HOME="$tmp/data" XDG_CACHE_HOME="$tmp/cache" XDG_STATE_HOME="$tmp/state" XDG_CONFIG_HOME="$tmp/config"
+mkdir -p "$XDG_DATA_HOME" "$XDG_CACHE_HOME" "$XDG_STATE_HOME" "$XDG_CONFIG_HOME"
+for suite in check-aggregate check-tags check-tags-ui check-gallery; do
+  sh "$d/$suite" "$runtime"
+done

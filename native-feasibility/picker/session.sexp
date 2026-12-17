@@ -1,0 +1,267 @@
+; An asynchronous picker owns no process-global native handles. Original
+; entries, callbacks, and scheduled work are LuaJIT GC roots on the object's
+; own table or closure upvalues. Re-entrant query callbacks cannot publish
+; stale rows, even if they synchronously close or replace the picker.
+(in NativePicker
+  (add
+    (fn generation ((l Std.Foreign.C.VoidPtr)) (returns Int)
+      (int_field l 1 "_generation"))
+    (fn current ((l Std.Foreign.C.VoidPtr) (token Int)) (returns Bool)
+      (&& (== token (generation l)) (Std.Bool.not (bool_field l 1 "closed"))))
+    (fn session_status ((l Std.Foreign.C.VoidPtr)) (returns Unit)
+      (do
+        (LuaApi.get_field l 1 "prompt_bufnr")
+        (if (== (LuaApi.type_at l -1) 3)
+          (do
+            (let buffer (LuaApi.top l))
+            (push_statuses l)
+            (push_value l buffer)
+            (LuaApi.get_field l 1 "status")
+            (if (Std.Bool.not (check_table l -1))
+              (do (LuaApi.pop l 1) (LuaApi.table l 0 1)))
+            (assign l (LuaApi.top l) "picker" 1)
+            (key_set l -3)
+            (LuaApi.pop l 1)))
+        (LuaApi.pop l 1)))
+    (fn drop_status ((l Std.Foreign.C.VoidPtr)) (returns Unit)
+      (do
+        (LuaApi.get_field l 1 "prompt_bufnr")
+        (if (== (LuaApi.type_at l -1) 3)
+          (do
+            (let buffer (LuaApi.top l))
+            (push_statuses l)
+            (push_value l buffer)
+            (key_get l -2)
+            (if (check_table l -1)
+              (do
+                (LuaApi.get_field l -1 "picker")
+                (let owner (equal l -1 1))
+                (LuaApi.pop l 1)
+                (if owner
+                  (do
+                    (push_value l buffer)
+                    (LuaApi.Raw.lua_pushnil l)
+                    (key_set l -4)))))
+            (LuaApi.pop l 2)))
+        (LuaApi.pop l 1)))
+    (fn chosen ((l Std.Foreign.C.VoidPtr)) (returns Unit)
+      (do
+        (let index (+ (int_field l 1 "_selection_row") 1))
+        (LuaApi.get_field l 1 "rows")
+        (if (check_table l -1)
+          (do (at l -1 index) (erase l -2))
+          (do (LuaApi.pop l 1) (LuaApi.Raw.lua_pushnil l)))))
+    (fn position ((l Std.Foreign.C.VoidPtr) (row Int)) (returns Unit)
+      (do
+        (LuaApi.get_field l 1 "rows")
+        (let n (if (check_table l -1) (length l -1) 0))
+        (LuaApi.pop l 1)
+        (let cycle (bool_field l 1 "_cycle"))
+        (let selected (if (== n 0) -1 (scroll_row cycle true n n row)))
+        (set_number l 1 "_selection_row" selected)
+        (chosen l)
+        (global_write l "selected_entry" (LuaApi.top l))
+        (LuaApi.pop l 1)))
+    (fn install_rows ((l Std.Foreign.C.VoidPtr) (index Int)) (returns Unit)
+      (do
+        (assign l 1 "rows" index)
+        (position l 0)))
+    (fn new_session ((l Std.Foreign.C.VoidPtr)) (returns Int)
+      (do
+        (if (Std.Bool.not (check_table l 1))
+          (do (set_top l 0) (LuaApi.table l 0 0)))
+        (set_top l 1)
+        (instance l 17)
+        (for (field ["prompt_bufnr" "status" "on_query" "on_select" "on_close" "on_render"
+                     "prompt_title" "original_win_id" "original_bufnr" "default_text"])
+          (do
+            (LuaApi.get_field l 1 field)
+            (LuaApi.set_field l 2 field)))
+        (LuaApi.get_field l 1 "scroll_strategy")
+        (let cycle (== (LuaApi.text l -1) "cycle"))
+        (LuaApi.pop l 1)
+        (LuaApi.boolean l cycle)
+        (LuaApi.set_field l 2 "_cycle")
+        (LuaApi.get_field l 1 "entries")
+        (if (Std.Bool.not (check_table l -1))
+          (do (LuaApi.pop l 1) (LuaApi.table l 0 0)))
+        (LuaApi.set_field l 2 "rows")
+        (erase l 1)
+        (set_number l 1 "_generation" 0)
+        (LuaApi.boolean l false)
+        (LuaApi.set_field l 1 "closed")
+        (LuaApi.table l 0 1)
+        (LuaApi.table l 0 0)
+        (LuaApi.set_field l -2 "_entries")
+        (LuaApi.set_field l 1 "_multi")
+        (session_status l)
+        (LuaApi.get_field l 1 "default_text")
+        (if (!= (LuaApi.type_at l -1) 4) (do (LuaApi.pop l 1) (LuaApi.push l "")))
+        (assign l 1 "_prompt" 2)
+        (global_write l "current_line" 2)
+        (LuaApi.pop l 1)
+        (position l 0)
+        1))
+    ; Render receives the session, the original entries and a zero-based row.
+    (fn render_session ((l Std.Foreign.C.VoidPtr)) (returns Bool)
+      (do
+        (LuaApi.get_field l 1 "on_render")
+        (if (check_callback l -1)
+          (do
+            (push_value l 1)
+            (LuaApi.get_field l 1 "rows")
+            (LuaApi.get_field l 1 "_selection_row")
+            (LuaApi.call l 3 0))
+          (do (LuaApi.pop l 1) true))))
+    (fn next_generation ((l Std.Foreign.C.VoidPtr)) (returns Int)
+      (do
+        (let token (+ 1 (generation l)))
+        (set_number l 1 "_generation" token)
+        token))
+    ; Caller keeps its arguments alive on the Lua stack during cleanup.
+    (fn detach ((l Std.Foreign.C.VoidPtr)) (returns Bool)
+      (do
+        (let ignored (next_generation l))
+        (LuaApi.boolean l true)
+        (LuaApi.set_field l 1 "closed")
+        (drop_status l)
+        (LuaApi.get_field l 1 "on_close")
+        (for (field ["rows" "_multi" "status" "on_query" "on_select" "on_close" "on_render"])
+          (clear l 1 field))
+        (if (check_callback l -1)
+          (do (push_value l 1) (LuaApi.call l 1 0))
+          (do (LuaApi.pop l 1) true))))
+    (fn select_entry ((l Std.Foreign.C.VoidPtr)) (returns Int)
+      (do
+        (set_top l 1)
+        (LuaApi.get_field l 1 "on_select")
+        (chosen l)
+        (if (<= (LuaApi.type_at l -1) 0) 1
+          (if (detach l)
+            (if (check_callback l 2)
+              (do
+                (push_value l 1)
+                (if (LuaApi.call l 2 -1) (- (LuaApi.top l) 1) -1))
+              1)
+            -1))))
+    ; An asynchronous callback can also return nil and later call
+    ; set_rows(rows, generation). Only the latest generation can win.
+    (fn run_query ((l Std.Foreign.C.VoidPtr) (token Int)) (returns Int)
+      (if (Std.Bool.not (current l token)) 0
+        (do
+          (set_top l 2)
+          (LuaApi.get_field l 1 "on_query")
+          (if (check_callback l -1)
+            (do
+              (push_value l 2)
+              (push_value l 1)
+              (push_int l token)
+              (if (LuaApi.call l 3 1)
+                (if (current l token)
+                  (if (check_table l -1)
+                    (do
+                      (install_rows l 3)
+                      (if (render_session l) 1 -1))
+                    1)
+                  0)
+                -1))
+            (do (LuaApi.get_field l 1 "rows") 1)))))
+    (fn queue_query ((l Std.Foreign.C.VoidPtr) (token Int)) (returns Int)
+      (do
+        (LuaApi.get_field l -10002 "vim")
+        (LuaApi.get_field l -1 "schedule")
+        (nested l 12)
+        (push_value l 1)
+        (push_value l 2)
+        (push_int l token)
+        (finish_closure l 3)
+        (if (LuaApi.call l 1 0) (do (push_int l token) 1) -1)))
+    (fn start_query ((l Std.Foreign.C.VoidPtr) (deferred Bool)) (returns Int)
+      (if (!= (LuaApi.type_at l 2) 4) (failure l "Expected a prompt string")
+        (do
+          (let token (next_generation l))
+          (assign l 1 "_prompt" 2)
+          (global_write l "current_line" 2)
+          (if deferred (queue_query l token) (run_query l token)))))
+    (fn update_rows ((l Std.Foreign.C.VoidPtr)) (returns Int)
+      (if (Std.Bool.not (check_table l 2)) (failure l "Expected a result table")
+        (if (&& (> (LuaApi.type_at l 3) 0) (!= (at_int l 3) (generation l)))
+          (do (LuaApi.boolean l false) 1)
+          (do
+            (install_rows l 2)
+            (if (render_session l)
+              (do (LuaApi.boolean l true) 1)
+              -1)))))
+    (fn session_methods ((l Std.Foreign.C.VoidPtr)) (returns Int)
+      (if (capture l)
+        (do
+          (LuaApi.table l 0 14)
+          (class_index l)
+          (bind l "new" 1)
+          (bind l "get_selection" 2)
+          (bind l "get_selection_row" 3)
+          (bind l "set_selection" 4)
+          (bind l "move_selection" 5)
+          (bind l "set_rows" 6)
+          (bind l "query" 7)
+          (bind l "defer_query" 8)
+          (bind l "close" 9)
+          (bind l "select" 10)
+          (bind l "_get_prompt" 11)
+          (bind l "toggle_selection" 13)
+          (bind l "get_multi_selection" 14)
+          (bind l "render" 15)
+          1)
+        (failure l "Cannot capture picker session entry point")))
+    (fn session_do ((l Std.Foreign.C.VoidPtr) (op Int)) (returns Int)
+      (match op
+        (2 (do (chosen l) 1))
+        (3 (do (LuaApi.get_field l 1 "_selection_row") 1))
+        ((or 4 5)
+          (do
+            (let before (if (== op 5) (int_field l 1 "_selection_row") 0))
+            (position l (+ before (at_int l 2)))
+            (if (render_session l) (do (chosen l) 1) -1)))
+        (6 (update_rows l))
+        ((or 7 8) (start_query l (== op 8)))
+        (9 (if (detach l) (do (LuaApi.boolean l true) 1) -1))
+        (10 (select_entry l))
+        (11 (do (LuaApi.get_field l 1 "_prompt") 1))
+        (13
+          (do
+            (set_top l 1)
+            (LuaApi.get_field l 1 "_multi")
+            (chosen l)
+            (if (bad_key l 3) 0
+              (do
+                (assign_mark l 2 3 6)
+                (if (render_session l) 0 -1)))))
+        (14 (do (set_top l 1) (LuaApi.get_field l 1 "_multi") (marked_entries l 2)))
+        (15 (if (render_session l) 0 -1))
+        (_ (failure l "Unknown picker operation"))))
+    (fn session_dispatch ((l Std.Foreign.C.VoidPtr)) (returns Int)
+      (do
+        (let op (at_int l -10003))
+        (match op
+          (0 (session_methods l))
+          (1 (new_session l))
+          (12
+            (do
+              (set_top l 0)
+              (push_value l -10006)
+              (push_value l -10007)
+              (run_query l (at_int l -10008))))
+          (_
+            (if (Std.Bool.not (check_table l 1))
+              (failure l "Expected a picker session")
+              (if (bool_field l 1 "closed")
+                (if (|| (== op 9) (== op 6)) (do (LuaApi.boolean l false) 1) 0)
+                (session_do l op)))))))))
+
+(add
+  (module (foreign "C") PickerSessionBridge
+    (fn session ((raw Int)) (returns Int) (effects) (errors) (foreign "ship_cb_picker_session_inner")))
+  (fn ship_cb_picker_session_inner ((raw Int)) (returns Int)
+    (NativePicker.session_dispatch (LuaApi.pointer (Std.Bits.of_int raw))))
+  (fn luaopen_telescope__session ((raw Int)) (returns Int)
+    (LuaApi.finish raw (PickerSessionBridge.session raw))))

@@ -1,0 +1,23 @@
+-- This Lua file is a test fixture, not part of the runtime.
+local open_active=dofile(vim.fs.dirname(debug.getinfo(1,"S").source:sub(2)).."/picker-test-helper.lua")
+local a=vim.api
+local root=vim.fn.tempname()
+vim.fn.mkdir(root,"p")
+vim.fn.writefile({"needle.* first","needleXX regex","needle.* second"," "},root.."/readme.txt")
+local b=require("telescope.builtin")
+local s,err=open_active(b.grep_string,{cwd=root,search="needle.*",previewer=false,initial_mode="normal"})
+assert(s,err)
+local function rows()return vim.tbl_filter(function(line)return line~="" end,a.nvim_buf_get_lines(s.results_bufnr,0,-1,false))end
+assert(vim.wait(5000,function()return #rows()==2 end,5),vim.inspect(rows()))
+assert(table.concat(rows(),"\n"):find("first",1,true) and table.concat(rows(),"\n"):find("second",1,true))
+s:set_prompt("second")
+assert(vim.wait(5000,function()return s:get_selection() and (s:get_selection().text or ""):find("second",1,true)~=nil end,5),vim.inspect(rows()))
+s:close()
+s=open_active(b.grep_string,{cwd=root,search="needle.*",use_regex=true,previewer=false,initial_mode="normal"})
+assert(vim.wait(5000,function()return #rows()==3 end,5),vim.inspect(rows()))
+s:close()
+s=open_active(b.grep_string,{cwd=root,search="",previewer=false,initial_mode="normal"})
+assert(vim.wait(5000,function()return #rows()==3 end,5),vim.inspect(rows()))
+s:close()
+vim.fn.delete(root,"rf")
+print("PASS: pure Ship grep_string quoting, regex option, blank-pattern inversion, and fuzzy refinement")

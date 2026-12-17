@@ -277,18 +277,25 @@
   ; Preserve both the user's raw filename and its file-specific absolute path.
   (fn em_tag_decoded ((l Std.Foreign.C.VoidPtr) (fields Int)) (returns Bool)
     (do
-      (let tag (em_hex_field l 2 "tag"))
-      (let file (em_hex_field l 2 "filename"))
       (let visible (if (em_flag l -10005 "only_current_file" false)
-         (== (em_normalize l file (em_hex_field l -10006 "cwd")) (em_hex_field l -10006 "current_file")) true))
+         (== (em_normalize l (em_hex_field l 2 "filename") (em_hex_field l -10006 "cwd"))
+             (em_hex_field l -10006 "current_file")) true))
       (if visible
         (do
           (em_fields l fields 2 ["tag" "filename" "path" "scode" "pattern" "direction" "source_lnum"])
           (em_number l fields "col" (em_number_field l 2 "col" 1))
           (em_number l fields "lnum" (em_number_field l 2 "lnum" 1))
           (if (em_flag l -10006 "show_kind" true) (em_move l fields "kind" 2 "kind"))
-          (em_hset l fields "ordinal" (if (em_flag l -10005 "only_sort_tags" false)
-             tag (++ file (++ "3a20" tag))))))
+          ; The decoded record's fields are Lua strings; join them in place.
+          (LuaApi.push l "ordinal")
+          (if (em_flag l -10005 "only_sort_tags" false)
+            (em_get l 2 "tag")
+            (do
+              (em_get l 2 "filename")
+              (LuaApi.push l ": ")
+              (em_get l 2 "tag")
+              (LuaApi.Raw.lua_concat l (em_c 3))))
+          (LuaApi.Raw.lua_rawset l (em_c fields))))
       visible))
   (fn em_tag_row ((l Std.Foreign.C.VoidPtr) (fields Int)) (returns Bool)
     (do

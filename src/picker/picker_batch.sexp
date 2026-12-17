@@ -17,12 +17,12 @@
         (.items (mut Int)) (.score_op (mut Int)) (.sep (mut Int))
         (.manager (mut Int)) (.list (mut Int)) (.stats (mut Int)) (.tail (mut Int))
         (.size (mut Int)) (.track (mut Int)) (.worst (mut Std.Float))
-        (.drawing (mut Bool)) (.processed (mut Int)) (.filtered (mut Int))))
+        (.drawing (mut Bool)) (.processed (mut Int)) (.filtered (mut Int)) (.kind (mut Int))))
 
     (fn batch_new () (returns Batch)
       (Batch .ok false .cached false .sorter 0 .prompt 0 .query 0 .items 0 .score_op 0 .sep 47
         .manager 0 .list 0 .stats 0 .tail 0 .size 0 .track 0 .worst 0.0
-        .drawing false .processed 0 .filtered 0))
+        .drawing false .processed 0 .filtered 0 .kind 0))
 
     (fn batch_flush ((l L) (b Batch)) (returns Unit)
       (do
@@ -99,13 +99,19 @@
                         (set (.ok b) true))))))))
           ())))
 
-    ; Whether entry's fields can be read here: no metatable, or the stock
-    ; gen_from_file / gen_from_vimgrep metatable (make_entry op 13 / 14) with
-    ; no opts.entry_index. Only "valid" and "ordinal" are read: both are raw
-    ; mt reads, and ordinal falls back to entry[1], for either kind.
-    ; The last verified metatable stays in slot 6, its lookup table in 7.
+    ; Whether entry's fields can be read here: no metatable, or a stock
+    ; make_entry metatable with no opts.entry_index whose lookup of "valid"
+    ; and "ordinal" runs no Lua code. .kind records which __index it is:
+    ;   13/14 gen_from_file / gen_from_vimgrep: raw reads of ctx.mt (slot 7),
+    ;         ordinal falls back to entry[1];
+    ;   3     set_default_entry_mt: raw read of the row's own fields table
+    ;         (slot 7, which must have no metatable), cached on the entry;
+    ;   4     string rows: ordinal is entry[1];
+    ;   42    tags: only "path" is computed.
+    ; The last verified metatable stays in slot 6.
     (fn batch_plain ((l L) (b Batch) (entry Int)) (returns Bool)
-      (if (== (A.integer (A.Raw.lua_getmetatable l (A.c entry))) 0) true
+      (if (== (A.integer (A.Raw.lua_getmetatable l (A.c entry))) 0)
+        (do (set (.kind b) 0) true)
         (if (&& (.cached b) (equal l -1 6))
           (do (A.pop l 1) true)
           (do
@@ -140,43 +146,76 @@
                               true))))))
                   (let _ (A.Raw.lua_getupvalue l (A.c index) (A.c 4)))
                   (let ctx (A.top l))
-                  (if (|| (&& (!= op 13) (!= op 14)) (Std.Bool.not plain_opts) (!= (A.type_at l ctx) 5)) false
-                    (do
-                      ; gen_from_vimgrep reads ordinal from text with only_sort_text.
-                      (A.push l "sort_text")
-                      (A.Raw.lua_rawget l (A.c ctx))
-                      (let sorted (at_bool l -1))
-                      (A.pop l 1)
-                      (A.push l "mt")
-                      (A.Raw.lua_rawget l (A.c ctx))
-                      (if (|| sorted (Std.Bool.not (check_table l -1))) false
+                  (if (Std.Bool.not plain_opts) false
+                    (if (== op 3)
+                      (if (|| (!= (A.type_at l ctx) 5)
+                              (!= (A.integer (A.Raw.lua_getmetatable l (A.c ctx))) 0))
+                        false
                         (do
+                          (push_value l ctx)
                           (A.Raw.lua_replace l (A.c 7))
+                          (set (.kind b) 3)
+                          (set (.cached b) false)
+                          true))
+                      (if (|| (== op 4) (== op 42))
+                        (do
                           (push_value l mt)
                           (A.Raw.lua_replace l (A.c 6))
+                          (set (.kind b) op)
                           (set (.cached b) true)
-                          true)))))))
+                          true)
+                        (if (|| (&& (!= op 13) (!= op 14)) (!= (A.type_at l ctx) 5)) false
+                          (do
+                            ; gen_from_vimgrep reads ordinal from text with only_sort_text.
+                            (A.push l "sort_text")
+                            (A.Raw.lua_rawget l (A.c ctx))
+                            (let sorted (at_bool l -1))
+                            (A.pop l 1)
+                            (A.push l "mt")
+                            (A.Raw.lua_rawget l (A.c ctx))
+                            (if (|| sorted (Std.Bool.not (check_table l -1))) false
+                              (do
+                                (A.Raw.lua_replace l (A.c 7))
+                                (push_value l mt)
+                                (A.Raw.lua_replace l (A.c 6))
+                                (set (.kind b) 13)
+                                (set (.cached b) true)
+                                true))))))))))
+            (if (Std.Bool.not ok) (set (.cached b) false))
             (set_top l (- mt 1))
             ok))))
 
     ; Push entry.valid or entry.ordinal as the stock __index would. Only for
     ; batch_plain entries.
-    (fn batch_field ((l L) (entry Int) (key String)) (returns Unit)
+    (fn batch_field ((l L) (b Batch) (entry Int) (key String)) (returns Unit)
       (do
         (A.push l key)
         (A.Raw.lua_rawget l (A.c entry))
-        (if (== (A.type_at l -1) 0)
-          (if (== (A.integer (A.Raw.lua_getmetatable l (A.c entry))) 0) ()
-            (do
-              (A.pop l 2)
-              (A.push l key)
-              (A.Raw.lua_rawget l (A.c 7))
-              (if (Std.Bool.not (at_bool l -1))
-                (do
-                  (A.pop l 1)
-                  (if (== key "ordinal")
-                    (A.Raw.lua_rawgeti l (A.c entry) (A.c 1))
-                    (A.Raw.lua_pushnil l)))))))))
+        (if (&& (== (A.type_at l -1) 0) (!= (.kind b) 0))
+          (do
+            (A.pop l 1)
+            (match (.kind b)
+              (13 (do
+                (A.push l key)
+                (A.Raw.lua_rawget l (A.c 7))
+                (if (Std.Bool.not (at_bool l -1))
+                  (do
+                    (A.pop l 1)
+                    (if (== key "ordinal")
+                      (A.Raw.lua_rawgeti l (A.c entry) (A.c 1))
+                      (A.Raw.lua_pushnil l))))))
+              (3 (do
+                (A.push l key)
+                (A.Raw.lua_rawget l (A.c 7))
+                (if (at_bool l -1)
+                  (do
+                    (A.push l key)
+                    (push_value l -2)
+                    (A.Raw.lua_rawset l (A.c entry))))))
+              (4 (if (== key "ordinal")
+                (A.Raw.lua_rawgeti l (A.c entry) (A.c 1))
+                (A.Raw.lua_pushnil l)))
+              (_ (A.Raw.lua_pushnil l)))))))
 
     (fn batch_draw ((l L) (token Int)) (returns Unit) (errors :callback)
       (do
@@ -229,13 +268,13 @@
       (if (Std.Bool.not (check_table l entry)) true
         (if (Std.Bool.not (batch_plain l b entry)) false
           (do
-            (batch_field l entry "valid")
+            (batch_field l b entry "valid")
             (let invalid (is_false l -1))
             (A.pop l 1)
             (if invalid true
               (do
                 (set (.processed b) (+ 1 (.processed b)))
-                (batch_field l entry "ordinal")
+                (batch_field l b entry "ordinal")
                 (let ordinal (A.top l))
                 (if (Std.Bool.not (at_bool l ordinal)) true
                   (do

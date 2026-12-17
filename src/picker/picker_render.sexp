@@ -265,7 +265,18 @@
                           (S.bad l "Invalid higlighter fn")))))
                   (set_top l styles)))))
           (A.pop l 1))))
+    (fn ns_clear_row ((l L) (buf Int) (name String) (row Int)) (returns Int) (errors :callback)
+      (do
+        (api l "create_namespace") (A.push l name) (S.invoke l 1 1)
+        (let ns (at_int l -1)) (A.pop l 1)
+        (api l "buf_clear_namespace") (push_int l buf) (push_int l ns)
+        (push_int l row) (push_int l (+ row 1)) (S.invoke l 4 0)
+        ns))
     (fn render_rows ((l L)) (returns Unit) (errors :callback)
+      (render_some l false -1 -1))
+    ; Redraw only rows ra and rb (partial), or every row. A selection move
+    ; that keeps the same visible rows only changes the two rows involved.
+    (fn render_some ((l L) (partial Bool) (ra Int) (rb Int)) (returns Unit) (errors :callback)
       (do
         (let initial (A.top l))
         (let buf (int_field l 1 "_owned_results_bufnr"))
@@ -287,6 +298,7 @@
             (while (< y extent)
               (do
                 (let i (if asc (+ y 1) (- h y)))
+                (if (&& partial (!= y ra) (!= y rb)) (do (A.push l "") (put l lines (+ y 1)))
                 (if (<= i (length l visible))
                   (do
                     (at l displays i) (let rec (A.top l))
@@ -300,18 +312,31 @@
                     (A.Raw.lua_concat l (A.c 2))
                     (set_number l rec "printable_len" (printable_length (A.bytes l -1)))
                     (put l lines (+ y 1)) (A.pop l 1))
-                  (do (A.push l "") (put l lines (+ y 1))))
+                  (do (A.push l "") (put l lines (+ y 1)))))
                 (set y (+ y 1))))
-            (buffer_lines l buf lines)
-            (let ns (ns_clear l buf "telescope_entry"))
-            (let matchspace (ns_clear l buf "telescope_matching"))
-            (for (name ["telescope_selection" "telescope_multiselection"])
-              (do (let ignored (ns_clear l buf name)) ()))
+            (if partial
+              (for (r (if (== ra rb) [ra] [ra rb]))
+                (if (&& (>= r 0) (< r extent))
+                  (do
+                    (api l "buf_set_lines") (push_int l buf) (push_int l r) (push_int l (+ r 1))
+                    (A.boolean l false) (A.table l 1 0) (at l lines (+ r 1)) (put l -2 1)
+                    (S.invoke l 5 0)
+                    (for (name ["telescope_entry" "telescope_matching" "telescope_selection" "telescope_multiselection"])
+                      (do (let ignored (ns_clear_row l buf name r)) ())))))
+              (do
+                (buffer_lines l buf lines)
+                (for (name ["telescope_entry" "telescope_matching" "telescope_selection" "telescope_multiselection"])
+                  (do (let ignored (ns_clear l buf name)) ()))))
+            (api l "create_namespace") (A.push l "telescope_entry") (S.invoke l 1 1)
+            (let ns (at_int l -1)) (A.pop l 1)
+            (api l "create_namespace") (A.push l "telescope_matching") (S.invoke l 1 1)
+            (let matchspace (at_int l -1)) (A.pop l 1)
             (let (mut i) 0)
             (while (< i (length l visible))
               (do
                 (set i (+ i 1))
                 (let row (if asc (- i 1) (- h i)))
+                (if (|| (Std.Bool.not partial) (== row ra) (== row rb)) (do
                 (at l displays i)
                 (let rec (A.top l))
                 (let offset (int_field l rec "offset"))
@@ -341,7 +366,10 @@
                     (A.get_field l 1 "_prompt") (at l lines (+ 1 row))
                     (picker_method l "highlighter" "hi_sorter" [line (+ line 1) (+ line 2)])
                     (A.pop l 3)))
-                (A.pop l 1)))))
+                (A.pop l 1)) ())))
+            (assign l 1 "_rendered_visible" visible)
+            (set_number l 1 "_rendered_sel" sel)
+            (set_number l 1 "_rendered_h" h)))
         (set_top l initial)
         (counter_refresh l (int_field l 1 "prompt_win") (int_field l 1 "_owned_prompt_bufnr") 0)))
     (fn select_row ((l L) (row Int) (reset Bool)) (returns Unit) (errors :callback)
@@ -367,7 +395,14 @@
         (global_write l "selected_entry" (A.top l))
         (let changed (Std.Bool.not (equal l old (A.top l))))
         (A.pop l 2)
-        (render_rows l)
+        (A.get_field l 1 "_visible") (A.get_field l 1 "_rendered_visible")
+        (let same (&& (check_table l -1) (equal l -1 -2) (has l 1 "_rendered_sel")
+                      (== (int_field l 1 "_rendered_h") h)))
+        (A.pop l 2)
+        (if same
+          (render_some l true (int_field l 1 "_rendered_sel")
+            (if (has l 1 "_selection_row") (int_field l 1 "_selection_row") -1))
+          (render_rows l))
         (if changed
           (do
             (A.get_field l 1 "on_selection_changed")

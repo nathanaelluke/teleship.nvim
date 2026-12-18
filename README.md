@@ -14,8 +14,6 @@ replace `nvim-telescope/telescope.nvim` with this spec. keep your `opts`, keymap
 
 requires Neovim 0.11+.
 
-tested with fzf-native, file-browser, ui-select, live-grep-args and smart-history.
-
 ## recommended dependencies
 
 - [ripgrep](https://github.com/BurntSushi/ripgrep) is required for `live_grep` and `grep_string`. `find_files` tries it first.

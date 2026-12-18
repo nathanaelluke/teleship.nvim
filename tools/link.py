@@ -22,6 +22,14 @@ if args.target:
 aliases=re.findall(r'^define internal i64 @(ship_f\d+\.((?:luaopen_|ship_cb_)\w+))\(i64 %\w+\)',text,re.M)
 if not aliases: raise SystemExit('no LuaJIT entrypoints found in compiler output')
 if args.target and args.target.endswith('-macos'):
+    # Mach-O TLV offsets are relative to the start of __thread_data. Its
+    # only initialized slot must be as aligned as the following __thread_bss
+    # or rt_finish's 16-byte stores (movaps on Intel) can fault at exit.
+    text, count = re.subn(
+        r'^(@rt\.os\.reactor\.handle = internal thread_local global i64 -1, align )8$',
+        r'\g<1>16', text, flags=re.M)
+    if count != 1:
+        raise SystemExit('unexpected Ship TLS layout; verify Mach-O alignment')
     # Resolve our own callback aliases using Darwin's RTLD_SELF. Ship's
     # single dlsym call uses the ELF convention of passing a null handle.
     text, count = re.subn(r'call ptr @dlsym\(ptr %\w+,', 'call ptr @dlsym(ptr inttoptr (i64 -3 to ptr),', text)

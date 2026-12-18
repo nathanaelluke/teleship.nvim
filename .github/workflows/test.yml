@@ -41,9 +41,13 @@ jobs:
           - runner: macos-15
             nvim: macos-arm64
             sha: 9c84686ce84bbab725ff3d88ca3ac1d6da5a72128b68d9dd8094e34d4049a126
+            rg_sha: 378e973289176ca0c6054054ee7f631a065874a352bf43f0fa60ef079b6ba715
+            fd_sha: 0570263812089120bc2a5d84f9e65cd0c25e4a4d724c80075c357239c74ae904
           - runner: macos-15-intel
             nvim: macos-x86_64
             sha: 014649c0c75e188fd70d40f787ee7cb83e7c2926264cd4e72c300d0198922371
+            rg_sha: 64811cb24e77cac3057d6c40b63ac9becf9082eedd54ca411b475b755d334882
+            fd_sha: 50d30f13fe3d5914b14c4fff5abcbd4d0cdab4b855970a6956f4f006c17117a3
     runs-on: ${{ matrix.runner }}
     timeout-minutes: 15
     steps:
@@ -56,15 +60,22 @@ jobs:
           path: dist
       - name: Install Neovim and search tools
         run: |
+          install_archive() {
+            local archive="$RUNNER_TEMP/$2.tar.gz"
+            curl -fsSL --retry 3 "https://github.com/$1/$2.tar.gz" -o "$archive"
+            echo "$3  $archive" | shasum -a 256 -c -
+            tar xzf "$archive" -C "$RUNNER_TEMP"
+            echo "$RUNNER_TEMP/$2${4:-}" >> "$GITHUB_PATH"
+          }
           if [[ "$RUNNER_OS" == Linux ]]; then
             sudo apt-get update && sudo apt-get install -y ripgrep fd-find libsqlite3-0
           else
-            HOMEBREW_NO_AUTO_UPDATE=1 brew install ripgrep fd
+            arch=$(uname -m)
+            if [[ "$arch" == arm64 ]]; then arch=aarch64; fi
+            install_archive BurntSushi/ripgrep/releases/download/15.1.0 "ripgrep-15.1.0-$arch-apple-darwin" "${{ matrix.rg_sha }}"
+            install_archive sharkdp/fd/releases/download/v10.3.0 "fd-v10.3.0-$arch-apple-darwin" "${{ matrix.fd_sha }}"
           fi
-          curl -fsSL --retry 3 https://github.com/neovim/neovim/releases/download/v0.11.7/nvim-${{ matrix.nvim }}.tar.gz -o nvim.tar.gz
-          echo "${{ matrix.sha }}  nvim.tar.gz" | shasum -a 256 -c -
-          tar xzf nvim.tar.gz -C "$RUNNER_TEMP"
-          echo "$RUNNER_TEMP/nvim-${{ matrix.nvim }}/bin" >> "$GITHUB_PATH"
+          install_archive neovim/neovim/releases/download/v0.11.7 "nvim-${{ matrix.nvim }}" "${{ matrix.sha }}" /bin
       - name: Install the native library without Ship
         run: TELESHIP_ASSET_DIR="$PWD/dist" sh build.sh
       - name: Regression tests

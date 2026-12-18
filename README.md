@@ -12,7 +12,9 @@ replace `nvim-telescope/telescope.nvim` with this spec. keep your `opts`, keymap
 { "nathanaelluke/teleship.nvim", version = "*", build = "sh build.sh .", opts = {} }
 ```
 
-requires Neovim 0.11+.
+## requirements
+
+- Neovim 0.11+
 
 ## recommended dependencies
 

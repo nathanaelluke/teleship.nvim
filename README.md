@@ -12,7 +12,7 @@ replace `nvim-telescope/telescope.nvim` with this spec. keep your `opts`, keymap
 { "nathanaelluke/teleship.nvim", version = "*", build = "sh build.sh .", opts = {} }
 ```
 
-requires Neovim 0.11+ with LuaJIT. install ripgrep for `:Telescope live_grep` and Git for the Git pickers.
+requires Neovim 0.11+. install ripgrep for `:Telescope live_grep` and Git for the Git pickers.
 
 tested with fzf-native, file-browser, ui-select, live-grep-args and smart-history.
 

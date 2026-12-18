@@ -15,11 +15,19 @@ if find "$rt/lua" -type f ! -name '*.so' ! -name '*.lua' -print -quit | grep -q 
 fi
 tmp=$(mktemp -d)
 trap 'rm -rf -- "$tmp"' EXIT
+# Neovim resolves symlinks in buffer names, including /var on macOS.
+TMPDIR=$(CDPATH="" cd -- "${TMPDIR:-/tmp}" && pwd -P)
+export TMPDIR
 export XDG_DATA_HOME="$tmp/data" XDG_STATE_HOME="$tmp/state" XDG_CACHE_HOME="$tmp/cache" XDG_CONFIG_HOME="$tmp/config"
 export TELESCOPE_TEST_RTP="$rt"
+failed=""
 for test in files picker canonical config config-faults preview preview-lifecycle live-grep grep-string grep-options public-files public-grep editor-sources editor-pickers more-pickers colors lifetime help health self-sources; do
-  "$NVIM" --headless -u NONE -i NONE --cmd 'lua vim.opt.rtp:prepend(vim.env.TELESCOPE_TEST_RTP)' -l "$here/$test.lua"
+  "$NVIM" --headless -u NONE -i NONE --cmd 'lua vim.opt.rtp:prepend(vim.env.TELESCOPE_TEST_RTP)' -l "$here/$test.lua" || failed="$failed $test"
 done
+if [ -n "$failed" ]; then
+  echo "Failed regressions:$failed" >&2
+  exit 1
+fi
 # Optional: exercise stock --clean startup independently on the published
 # runtime and pinned upstream without loading either in the other's process.
 if [ -n "${UPSTREAM_DIR:-}" ] && [ -n "${PLENARY_DIR:-}" ]; then

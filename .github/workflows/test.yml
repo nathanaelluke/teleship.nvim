@@ -26,6 +26,7 @@ jobs:
           retention-days: 1
 
   test:
+    name: Test ${{ matrix.nvim }}
     needs: build
     strategy:
       fail-fast: false
@@ -58,7 +59,7 @@ jobs:
           if [[ "$RUNNER_OS" == Linux ]]; then
             sudo apt-get update && sudo apt-get install -y ripgrep fd-find libsqlite3-0
           else
-            brew install ripgrep fd
+            HOMEBREW_NO_AUTO_UPDATE=1 brew install ripgrep fd
           fi
           curl -fsSL --retry 3 https://github.com/neovim/neovim/releases/download/v0.11.7/nvim-${{ matrix.nvim }}.tar.gz -o nvim.tar.gz
           echo "${{ matrix.sha }}  nvim.tar.gz" | shasum -a 256 -c -

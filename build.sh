@@ -1,11 +1,25 @@
 #!/bin/sh
 set -eu
-root=$(CDPATH= cd -- "$(dirname -- "$0")" && pwd)
+root=$(CDPATH="" cd -- "$(dirname -- "$0")" && pwd)
 s="$root/src"
-: "${SHIP_C:=shipc}" "${CLANG:=clang}" "${TELESHIP_REPO:=nathanaelluke/teleship.nvim}"
-target=${TELESCOPE_TARGET:-x86_64-linux-gnu}
+target=${TELESCOPE_TARGET:-}
+if [ -z "$target" ]; then
+  case "$(uname -m)" in
+    arm64|aarch64) arch=aarch64 ;;
+    x86_64) arch=x86_64 ;;
+    *) echo "Unsupported CPU: $(uname -m)" >&2; exit 2 ;;
+  esac
+  case "$(uname -s)" in
+    Linux) target=$arch-linux-gnu ;;
+    Darwin) target=$arch-macos ;;
+    *) echo "Unsupported OS: $(uname -s)" >&2; exit 2 ;;
+  esac
+fi
 case "$target" in
-  x86_64-linux-gnu|aarch64-linux-gnu) ;;
+  x86_64-linux-gnu) machine="3e 00" ;;
+  aarch64-linux-gnu) machine="b7 00" ;;
+  x86_64-macos) machine="07 00 00 01" ;;
+  aarch64-macos) machine="0c 00 00 01" ;;
   *) echo "Unsupported TELESCOPE_TARGET: $target" >&2; exit 2 ;;
 esac
 out=${1:-"$root/runtime"}
@@ -15,73 +29,65 @@ trap 'rm -rf -- "$tmp"' EXIT
 stage="$tmp/runtime"
 mkdir -p "$stage/lua"
 so="$stage/lua/ship_native_files.so"
-if [ -z "${SHIP_SDK:-}" ]; then
-  # No Ship toolchain: use the release build, as long as the native
-  # sources are unchanged since that release's tag.
-  tag=$(git -C "$root" describe --tags --abbrev=0 2>/dev/null) || tag=
-  if [ -z "$tag" ] || ! git -C "$root" diff --quiet "$tag" HEAD -- src tools build.sh; then
-    echo "no release build matches this checkout; set SHIP_SDK to build from source" >&2
-    exit 1
-  fi
-  url="https://github.com/$TELESHIP_REPO/releases/download/$tag/ship_native_files-$target.so"
-  echo "fetching $url" >&2
-  if command -v curl >/dev/null 2>&1; then
-    curl -fsSL -o "$so" "$url"
+
+fetch() {
+  if [ -n "${TELESHIP_ASSET_DIR:-}" ]; then
+    cp "$TELESHIP_ASSET_DIR/$1" "$2"
+  elif command -v curl >/dev/null 2>&1; then
+    curl -fsSL -o "$2" "$base/$1"
   else
-    wget -qO "$so" "$url"
+    wget -qO "$2" "$base/$1"
   fi
+}
+
+if [ -n "${SHIP_SDK:-}" ] && [ -z "${TELESHIP_ASSET_DIR:-}" ]; then
+  sh "$root/tools/compile.sh" "$target" "$tmp" "$so"
 else
-  "$SHIP_C" --program files_abi_root \
-    "$s"/core/*.sexp \
-    "$s/fzy/lua.sexp" "$s/fzy/safe.sexp" "$s/fzy/fzy-api.sexp" "$s/fzy/sorters-api.sexp" "$s/fzy/command-api.sexp" "$s/fzy/events-api.sexp" "$s/fzy/tags-api.sexp" \
-    "$s"/picker/*.sexp \
-    "$s/finders/lines.sexp" "$s/finders/actions/history-disk.sexp" "$s/finders/actions/history.sexp" "$s/finders/actions/generate.sexp" "$s"/finders/lsp/*.sexp "$s/finders/abi/finder.sexp" "$s/finders/abi/process.sexp" "$s/finders/abi/spawn.sexp" "$s/finders/abi/async.sexp" "$s/finders/abi/streams.sexp" \
-    "$s/entries/api.sexp" "$s/entries/paths.sexp" "$s/entries/icons.sexp" "$s/entries/files.sexp" "$s/entries/location.sexp" "$s/entries/entries.sexp" "$s/entries/editor.sexp" "$s/entries/stock.sexp" "$s/entries/display.sexp" "$s/entries/bridge.sexp" "$s/entries/retain.sexp" "$s/entries/utilities.sexp" "$s/entries/util_editor.sexp" "$s/entries/logger.sexp" "$s/entries/lists.sexp" "$s/entries/editor_lists.sexp" "$s/entries/editor_extra.sexp" "$s/entries/diagnostics.sexp" \
-    "$s/layout/msgpack.sexp" "$s/layout/screen.sexp" "$s/layout/abi.sexp" "$s/layout/themes.sexp" "$s/layout/keymap.sexp" "$s/layout/strategies.sexp" "$s/layout/actions.sexp" "$s/layout/highlights.sexp" "$s/layout/harness.sexp" "$s/preview/abi.sexp" "$s/preview/source.sexp" "$s/preview/file.sexp" "$s/preview/render.sexp" "$s/preview/async.sexp" "$s"/preview/public/*.sexp "$s"/preview/git/*.sexp \
-    "$s/files-native.sexp" "$s/files-lua-abi.sexp" "$s/files-pane.sexp" "$s/telescope-api.sexp" \
-    "$s/grep-native.sexp" "$s/grep-live.sexp" "$s/grep-builtin.sexp" "$s/module-roots.sexp" "$s/config-native.sexp" "$s/config-descriptions.sexp" "$s/editor-sources.sexp" "$s/editor-pickers.sexp" "$s/file-builtin.sexp" "$s/health-native.sexp" > "$tmp/files.ll"
-  python3 "$root/tools/audit_ir.py" "$tmp/files.ll"
-  python3 "$root/tools/link.py" --target "$target" "$tmp/files.ll" > "$tmp/files-linked.ll"
-  # Ship's OS runtime is a C library shipped with the compiler source
-  # (bootstrap/vendor/runtime_posix). Build it with the same flags shipc uses,
-  # hidden so its symbols stay inside the plugin and away from Neovim.
-  vendor="$SHIP_SDK/bootstrap/vendor"
-  if [ ! -f "$vendor/runtime_posix/rt_os_posix.c" ]; then
-    echo "Ship runtime not found under $vendor; set SHIP_SDK to the Ship source tree" >&2
-    exit 1
-  fi
-  rt_flags="--target=$target -std=c11 -O2 -fPIC -fno-omit-frame-pointer -Wno-unused-function -fvisibility=hidden -ftls-model=initial-exec -pthread -I $vendor/runtime_common -I $vendor/runtime_posix"
-  # shellcheck disable=SC2086
-  "$CLANG" $rt_flags -c "$vendor/runtime_posix/rt_os_posix.c" -o "$tmp/rt_os_posix.o"
-  # shellcheck disable=SC2086
-  "$CLANG" $rt_flags -c "$vendor/runtime_posix/rt_fiber_ctx.S" -o "$tmp/rt_fiber_ctx.o"
-  set -- -x ir "$tmp/files-linked.ll" -x none "$tmp/rt_os_posix.o" "$tmp/rt_fiber_ctx.o" -shared -O1 -fPIC -o "$so"
-  if [ "$target" = aarch64-linux-gnu ]; then
-    # Native: TELESCOPE_TARGET=aarch64-linux-gnu sh build.sh OUT
-    # Debian cross: add TELESCOPE_ARM64_LIBDIR=/usr/aarch64-linux-gnu/lib
-    # and put LLVM's ld.lld on PATH. Link against the target sysroot glibc.
-    # --eh-frame-hdr is required for LuaJIT's unwinder through native frames.
-    set -- "--target=$target" -mno-outline-atomics -Wl,--eh-frame-hdr "$@"
-    if [ -n "${TELESCOPE_ARM64_LIBDIR:-}" ]; then
-      lib=$TELESCOPE_ARM64_LIBDIR
-      "$CLANG" "$@" -nostdlib -fuse-ld=lld -x none "$lib/libc.so.6" "$lib/libm.so.6"
-    else
-      "$CLANG" "$@" -lpthread -lm -ldl
+  if [ -z "${TELESHIP_ASSET_DIR:-}" ]; then
+    tag=$(git -C "$root" describe --tags --abbrev=0 --match 'v[0-9]*' 2>/dev/null) || tag=
+    if [ -z "$tag" ] || ! git -C "$root" diff --quiet "$tag" -- src tools/compile.sh tools/link.py build.sh; then
+      echo "no release build matches this checkout; set SHIP_SDK to build from source" >&2
+      exit 1
     fi
+    base="https://github.com/${TELESHIP_REPO:-nathanaelluke/teleship.nvim}/releases/download/$tag"
+  fi
+  asset="ship_native_files-$target.so"
+  fetch SHA256SUMS "$tmp/sums"
+  expected=$(awk -v name="$asset" '$2 == name && NF == 2 { print $1 }' "$tmp/sums")
+  if [ "${#expected}" -ne 64 ]; then
+    echo "Missing or invalid SHA-256 for $asset" >&2; exit 1
+  fi
+  fetch "$asset" "$so"
+  if command -v sha256sum >/dev/null 2>&1; then
+    actual=$(sha256sum < "$so")
   else
-    "$CLANG" "$@" -lpthread -lm -ldl
+    actual=$(shasum -a 256 < "$so")
+  fi
+  if [ "${actual%% *}" != "$expected" ]; then
+    echo "SHA-256 mismatch for $asset" >&2; exit 1
   fi
 fi
-# Reject a wrong-architecture library (cross compile or download).
-case "$target" in x86_64-linux-gnu) machine="3e 00" ;; *) machine="b7 00" ;; esac
+
+# Check the object format, architecture and library type before installing.
 header=$(od -An -tx1 -N20 "$so" | tr -s ' \n' ' ')
-case "$header" in
-  " 7f 45 4c 46 02 01 01 "*" 03 00 $machine ") ;;
-  *) echo "not a 64-bit Linux shared object for $target: $so" >&2; exit 1 ;;
+case "$target:$header" in
+  *-linux-gnu:" 7f 45 4c 46 02 01 01 "*" 03 00 $machine ") ;;
+  *-macos:" cf fa ed fe $machine "*" 06 00 00 00 "*) ;;
+  *) echo "not a shared object for $target: $so" >&2; exit 1 ;;
+esac
+case "$target" in
+  *-linux-gnu)
+    if command -v nm >/dev/null 2>&1; then nm -D --defined-only "$so" > "$tmp/symbols"; fi ;;
+  *-macos)
+    if command -v llvm-nm >/dev/null 2>&1; then
+      llvm-nm -g --defined-only "$so" > "$tmp/symbols"
+    elif command -v nm >/dev/null 2>&1; then
+      nm -gU "$so" > "$tmp/symbols"
+    fi ;;
 esac
 while IFS= read -r module; do
   alias_name=$(printf 'luaopen_%s' "$module" | tr / _)
-  if command -v nm >/dev/null 2>&1 && ! nm -D "$so" | grep -q " $alias_name$"; then
+  if [ -f "$tmp/symbols" ] && ! grep -Eq " _?$alias_name$" "$tmp/symbols"; then
     echo "missing native export: $alias_name" >&2
     exit 1
   fi

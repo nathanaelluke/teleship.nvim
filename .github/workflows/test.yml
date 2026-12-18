@@ -1,0 +1,74 @@
+name: Test
+on: [push, pull_request]
+permissions:
+  contents: read
+
+jobs:
+  build:
+    runs-on: ubuntu-24.04
+    timeout-minutes: 35
+    steps:
+      - uses: actions/checkout@3d3c42e5aac5ba805825da76410c181273ba90b1 # v7.0.1
+        with:
+          persist-credentials: false
+      - uses: actions/cache@55cc8345863c7cc4c66a329aec7e433d2d1c52a9 # v6.1.0
+        with:
+          path: ${{ runner.temp }}/ship-nightly.tar.gz
+          key: ship-source-${{ hashFiles('tools/ci-build.sh') }}
+      - run: sudo apt-get update && sudo apt-get install -y clang llvm lld libsqlite3-dev
+      - run: sh tools/ci-build.sh
+      - run: sh test/install.sh
+      - uses: actions/upload-artifact@cf430e030ddbb5b0abf93d22962f4752f3646cd9 # v7.0.2
+        with:
+          name: test-binaries
+          path: dist/
+          if-no-files-found: error
+          retention-days: 1
+
+  test:
+    needs: build
+    strategy:
+      fail-fast: false
+      matrix:
+        include:
+          - runner: ubuntu-24.04
+            nvim: linux-x86_64
+            sha: 38a7c6317f94503841096c00e8fde05ef04b9472fc9d7d62b6e033cecd6f7991
+          - runner: ubuntu-24.04-arm
+            nvim: linux-arm64
+            sha: 99bb3c53604e83ce18fc0b459e34cf1a5e212f4e5fbe2eb136b3c18092ae9905
+          - runner: macos-15
+            nvim: macos-arm64
+            sha: 9c84686ce84bbab725ff3d88ca3ac1d6da5a72128b68d9dd8094e34d4049a126
+          - runner: macos-15-intel
+            nvim: macos-x86_64
+            sha: 014649c0c75e188fd70d40f787ee7cb83e7c2926264cd4e72c300d0198922371
+    runs-on: ${{ matrix.runner }}
+    timeout-minutes: 15
+    steps:
+      - uses: actions/checkout@3d3c42e5aac5ba805825da76410c181273ba90b1 # v7.0.1
+        with:
+          persist-credentials: false
+      - uses: actions/download-artifact@9000827ccba6bdab643e8b6fd33ac0654aef8333 # v8.0.2
+        with:
+          name: test-binaries
+          path: dist
+      - name: Install Neovim and search tools
+        run: |
+          if [[ "$RUNNER_OS" == Linux ]]; then
+            sudo apt-get update && sudo apt-get install -y ripgrep fd-find libsqlite3-0
+          else
+            brew install ripgrep fd
+          fi
+          curl -fsSL --retry 3 https://github.com/neovim/neovim/releases/download/v0.11.7/nvim-${{ matrix.nvim }}.tar.gz -o nvim.tar.gz
+          echo "${{ matrix.sha }}  nvim.tar.gz" | shasum -a 256 -c -
+          tar xzf nvim.tar.gz -C "$RUNNER_TEMP"
+          echo "$RUNNER_TEMP/nvim-${{ matrix.nvim }}/bin" >> "$GITHUB_PATH"
+      - name: Install the native library without Ship
+        run: TELESHIP_ASSET_DIR="$PWD/dist" sh build.sh
+      - name: Regression tests
+        if: matrix.nvim != 'linux-x86_64'
+        run: sh test/check.sh
+      - name: Regression, lifetime, upstream, extension and API tests
+        if: matrix.nvim == 'linux-x86_64'
+        run: sh test/ci-parity.sh "$PWD/runtime"

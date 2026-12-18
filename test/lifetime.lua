@@ -9,12 +9,30 @@ vim.fn.mkdir(root,"p")
 for i=1,70 do vim.fn.writefile({"needle "..i},root..("/sample %02d.txt"):format(i)) end
 t.setup({defaults={cache_picker=false,history=false,previewer=false,initial_mode="normal"}})
 local original=a.nvim_get_current_win()
+local cycles=assert(tonumber(vim.env.TELESHIP_STRESS_CYCLES or "40"))
+assert(cycles>=1 and cycles%1==0)
 local weak=setmetatable({},{__mode="v"})
-for i=1,40 do
+local function drained()
+  local released=vim.wait(6000,function()
+    -- Pending callbacks can create new JIT traces between polls. Drop
+    -- VM snapshots before checking Telescope's own references.
+    if jit and jit.flush then jit.flush() end
+    collectgarbage("collect")
+    collectgarbage("collect")
+    return next(weak)==nil
+  end,10)
+  assert(released,"retained closed picker cycles: "..vim.inspect(vim.tbl_keys(weak)))
+  assert(#a.nvim_list_wins()==1)
+end
+local function cycle(i)
   local open=i%2==0 and b.live_grep or b.find_files
   local p,err=open_active(open,{cwd=root,default_text=i%2==0 and "needle" or "sample",previewer=false,initial_mode="normal"})
   assert(p,err)
   local prompt,result=p.prompt_win,p.results_win
+  local query=i%2==0 and "needle" or "sample"
+  for _,text in ipairs({query.." 3",query,"missing",query.." 5",query}) do
+    p:set_prompt(text)
+  end
   if i%3==0 then
     assert(vim.wait(5000,function()return p:get_selection()~=nil end,5))
   end
@@ -24,17 +42,13 @@ for i=1,40 do
   assert(not a.nvim_buf_is_valid(p.prompt_bufnr) and not a.nvim_buf_is_valid(p.results_bufnr))
   assert(state.get_status(p.prompt_bufnr).picker==nil)
   weak[i]=p
-  p=nil
 end
--- A hot fixture loop can keep its temporary locals in LuaJIT trace snapshots
--- independently of Telescope. Discard only that VM test cache before asserting
--- that the plugin itself does not own these closed pickers.
-if jit and jit.flush then jit.flush() end
-assert(vim.wait(6000,function()
-  collectgarbage("collect")
-  collectgarbage("collect")
-  for _ in pairs(weak) do return false end
-  return true
-end,10),"closed pickers are retained by the native runtime")
+for i=1,cycles do
+  cycle(i)
+  if i%100==0 or i==cycles then
+    drained()
+    print(("cycles=%d rss=%.1f MiB lua=%.1f MiB"):format(i,vim.uv.resident_set_memory()/2^20,collectgarbage("count")/1024))
+  end
+end
 vim.fn.delete(root,"rf")
-print("PASS: 40 rapid native open/cancel cycles release windows, buffers, status and picker objects")
+print(("PASS: %d rapid native open/cancel cycles release windows, buffers, status and picker objects"):format(cycles))

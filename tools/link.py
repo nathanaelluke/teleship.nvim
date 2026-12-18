@@ -1,12 +1,12 @@
 #!/usr/bin/env python3
-"""Select the ELF target ABI and append Ship's linker/ctor/dtor metadata."""
+"""Prepare Ship's LLVM module for a Neovim shared library."""
 import argparse
 import re,sys
 from pathlib import Path
 
 parser = argparse.ArgumentParser(description=__doc__)
 parser.add_argument('ir', type=Path)
-parser.add_argument('--target', choices=('x86_64-linux-gnu', 'aarch64-linux-gnu'))
+parser.add_argument('--target', choices=('x86_64-linux-gnu', 'aarch64-linux-gnu', 'x86_64-macos', 'aarch64-macos'))
 args = parser.parse_args()
 text = args.ir.read_text()
 if args.target:
@@ -21,9 +21,15 @@ if args.target:
         raise SystemExit('expected target-neutral Ship IR; verify SDK target ABI')
 aliases=re.findall(r'^define internal i64 @(ship_f\d+\.((?:luaopen_|ship_cb_)\w+))\(i64 %\w+\)',text,re.M)
 if not aliases: raise SystemExit('no LuaJIT entrypoints found in compiler output')
-# The plugin is dlopen()ed once by Neovim and only ever entered on its main
-# thread. Initial-exec TLS avoids a __tls_get_addr call on every GC access.
-text = re.sub(r'\bthread_local global\b', 'thread_local(initialexec) global', text)
+if args.target and args.target.endswith('-macos'):
+    # Resolve our own callback aliases using Darwin's RTLD_SELF. Ship's
+    # single dlsym call uses the ELF convention of passing a null handle.
+    text, count = re.subn(r'call ptr @dlsym\(ptr %\w+,', 'call ptr @dlsym(ptr inttoptr (i64 -3 to ptr),', text)
+    if count != 1:
+        raise SystemExit('unexpected callback lookup in Ship IR')
+else:
+    # Avoid a __tls_get_addr call on every GC access on ELF.
+    text = re.sub(r'\bthread_local global\b', 'thread_local(initialexec) global', text)
 if '@llvm.global_ctors' in text: raise SystemExit('unexpected preexisting ctors')
 text+='\n@llvm.global_ctors = appending global [1 x {i32, ptr, ptr}] [{i32, ptr, ptr} {i32 65535, ptr @rt.context.start, ptr null}]\n'
 text,count=re.subn(r'^@llvm.global_dtors = appending global \[1 x \{ i32, ptr, ptr \}\] \[(.*)\]$',r'@llvm.global_dtors = appending global [2 x { i32, ptr, ptr }] [\1, { i32, ptr, ptr } { i32 65534, ptr @rt.context.finish, ptr null }]',text,flags=re.M)

@@ -1,3 +1,4 @@
 *.tar.gz
 /runtime/
 /lua/
+/dist/

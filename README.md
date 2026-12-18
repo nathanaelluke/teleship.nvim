@@ -12,9 +12,15 @@ replace `nvim-telescope/telescope.nvim` with this spec. keep your `opts`, keymap
 { "nathanaelluke/teleship.nvim", version = "*", build = "sh build.sh .", opts = {} }
 ```
 
-requires Neovim 0.11+. install ripgrep for `:Telescope live_grep` and Git for the Git pickers.
+requires Neovim 0.11+.
 
 tested with fzf-native, file-browser, ui-select, live-grep-args and smart-history.
+
+## recommended dependencies
+
+- [ripgrep](https://github.com/BurntSushi/ripgrep) is required for `live_grep` and `grep_string`. `find_files` tries it first.
+- [fd](https://github.com/sharkdp/fd) is the fallback for `find_files` when ripgrep isn't installed.
+- [nvim-web-devicons](https://github.com/nvim-tree/nvim-web-devicons) adds file icons to picker results.
 
 ## builds
 

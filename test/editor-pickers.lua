@@ -83,5 +83,16 @@ assert(p,err)
 entry=wait(p)
 assert(entry.path==root.."/target",vim.inspect(entry))
 p:close()
+-- A picker-specific binding must not hide unrelated global mappings.
+require("telescope").setup({
+  defaults={mappings={n={q=require("telescope.actions").close}}},
+  pickers={buffers={mappings={i={["<C-d>"]="delete_buffer"}}}},
+})
+p=open_active(b.buffers,{previewer=false,initial_mode="normal"})
+wait(p)
+assert(vim.fn.maparg("<C-d>","i",false,true).desc=="telescope|delete_buffer")
+assert(vim.fn.maparg("q","n",false,true).desc=="telescope|close")
+a.nvim_feedkeys("q","x",false)
+assert(not a.nvim_win_is_valid(p.prompt_win),"global q did not close the buffers picker")
 vim.fn.delete(root,"rf")
 print("PASS: canonical native buffers, buffer lines, commands, history, and oldfiles in real picker windows")

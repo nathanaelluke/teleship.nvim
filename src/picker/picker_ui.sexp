@@ -133,9 +133,13 @@
         (picker_closure l 45 epoch) (A.set_field l -2 "on_detach")
         (S.invoke l 3 0)
         (attach_events l buf epoch)
+        ; Picker mappings already run through attach_mappings. Use the
+        ; global bindings for the remaining keys, as in Telescope.
+        (let config (S.result l 1 "_config_defaults"))
         (loader_fn l "telescope.mappings" "apply_keymap")
-        (push_int l buf) (A.get_field l 1 "attach_mappings") (A.get_field l 1 "mappings")
-        (S.invoke l 3 0)))
+        (push_int l buf) (A.get_field l 1 "attach_mappings") (S.get_field l config "mappings")
+        (S.invoke l 3 0)
+        (A.pop l 1)))
     ; Queue non-remappable mode transitions instead of a synchronous
     ; :startinsert!. A nil default_text leaves the prompt physically empty
     ; until Neovim enters the prompt and supplies its configured prefix.

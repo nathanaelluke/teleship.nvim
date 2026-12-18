@@ -29,10 +29,22 @@
     ; one non-space byte. A bare short kind is not shown. The source line
     ; hint is our own and only steers the jump.
     (fn space ((c Int)) (returns Bool) (|| (== c 32) (&& (>= c 9) (<= c 13))))
-    (fn extensions ((line Std.Bytes) (start Int)) (returns String)
+    ; Keep the native picker on raw bytes. Only the line-oriented worker
+    ; protocol needs the hexadecimal representation.
+    (type Tag (record (.name (mut Std.Bytes)) (.file (mut Std.Bytes))
+      (.line (mut String)) (.kind (mut Std.Bytes)) (.hint (mut String))
+      (.direction (mut String)) (.body (mut Std.Bytes)) (.skip (mut Int))))
+    (fn empty_tag () (returns Tag)
+      (do
+        (let empty (Std.String.to_bytes ""))
+        (Tag .name empty .file empty .line "1" .kind empty .hint ""
+             .direction "n" .body empty .skip 0)))
+    (fn part ((bytes Std.Bytes) (start Int) (stop Int)) (returns Std.Bytes)
+      (Std.Clone.clone (Std.Bytes.Slice.raw_take
+        (Std.Bytes.Slice.raw_drop (Std.Bytes.raw_slice bytes) start) (- stop start))))
+    (fn extensions ((line Std.Bytes) (start Int) (tag Tag)) (returns Unit)
       (do
         (let n (Std.Bytes.len line))
-        (let (mut kind) "")
         (let (mut found) false)
         (let (mut i) start)
         (while (&& (Std.Bool.not found) (< (+ i 5) n))
@@ -43,10 +55,9 @@
               (do
                 (let (mut stop) (+ i 5))
                 (while (&& (< stop n) (Std.Bool.not (space (entry_chr line stop)))) (set stop (+ stop 1)))
-                (set kind (entry_sub line (+ i 5) stop))
+                (set (.kind tag) (part line (+ i 5) stop))
                 (set found true)))
             (set i (+ i 1))))
-        (let (mut source) "")
         (let first (entry_skip_spaces line start))
         (set i first)
         (while (< i n)
@@ -54,45 +65,38 @@
             (let stop (stop_at line i 9))
             (if (&& (> (- stop i) 5) (== (entry_sub line i (+ i 5)) "6c696e653a")
                     (== (entry_digit_end line (+ i 5)) stop))
-              (set source (entry_decimal line (+ i 5) stop)))
-            (set i (entry_skip_spaces line (+ stop 1)))))
-        (Std.String.join [kind "" source] (~sep ":"))))
+              (set (.hint tag) (entry_decimal line (+ i 5) stop)))
+            (set i (entry_skip_spaces line (+ stop 1)))))))
 
     ; Universal Ctags combineV2 prepends a line address to a literal
     ; pattern, e.g. 12;/^function f()$/;". Do not interpret arbitrary Ex.
-    (fn address ((line Std.Bytes) (start Int)) (returns String)
+    (fn address ((line Std.Bytes) (start Int) (tag Tag)) (returns Bool)
       (do
         (let n (Std.Bytes.len line))
         (let digits (entry_digit_end line start))
         (let after (entry_chr line (+ digits 1)))
         (let combined (&& (> digits start) (== (entry_chr line digits) 59)
                          (|| (== after 47) (== after 63))))
-        (let pos (if combined (+ digits 1) start))
-        (let delimiter (entry_chr line pos))
-        ; telescope's search-pattern match needs the pattern right after the
-        ; file; "12;/pat/" falls through to its line-number pattern.
-        (if combined
-          (Std.String.join [(entry_decimal line start digits) "" "" "" "n" "" "0"] (~sep ":"))
+        (let delimiter (entry_chr line start))
         (if (|| (== delimiter 47) (== delimiter 63))
           (do
-            (let end (close_search line (+ pos 1) delimiter))
-            (if (< end 0) "-"
+            (let body (+ start 1))
+            (let end (close_search line body delimiter))
+            (if (< end 0) false
               (do
-                (let body (+ pos 1))
                 (let first (if (== (entry_chr line body) 94) (+ body 1) body))
                 (let text (if (== (entry_chr line first) 9) (+ first 1) first))
-                (Std.String.join
-                  ["1" (extensions line (+ end 3)) (if (== delimiter 47) "/" "?")
-                   (entry_sub line body end) (Std.Int.to_string (- text body))]
-                  (~sep ":")))))
-          (if (|| (== digits start)
-                  (&& (< digits n) (!= (entry_chr line digits) 9)
-                    (Std.Bool.not (&& (== (entry_chr line digits) 59) (== after 34)))))
-            "-"
-            (do
-              (Std.String.join
-                [(entry_decimal line start digits) "" "" "" "n" "" "0"]
-                (~sep ":"))))))))
+                (extensions line (+ end 3) tag)
+                (set (.direction tag) (if (== delimiter 47) "/" "?"))
+                (set (.body tag) (part line body end))
+                (set (.skip tag) (- text body))
+                true)))
+          ; Like Telescope, use only the line number for a combined address.
+          (if (&& (> digits start)
+                  (|| combined (== digits n) (== (entry_chr line digits) 9)
+                      (&& (== (entry_chr line digits) 59) (== after 34))))
+            (do (set (.line tag) (entry_decimal line start digits)) true)
+            false))))
 
     (fn nibble ((c Int)) (returns Int)
       (if (&& (>= c 48) (<= c 57)) (- c 48)
@@ -101,12 +105,12 @@
 
     ; u-ctags escapes raw tag names and file paths separately from
     ; search patterns. Do not reinterpret ordinary Exuberant/Windows paths.
-    (fn field ((bytes Std.Bytes) (start Int) (stop Int) (escaped Bool)) (returns String)
+    (fn field ((bytes Std.Bytes) (start Int) (stop Int) (escaped Bool)) (returns Std.Bytes)
       (do
         (let (mut i) start)
         (if escaped
           (while (&& (< i stop) (!= (entry_chr bytes i) 92)) (set i (+ i 1))))
-        (if (|| (Std.Bool.not escaped) (== i stop)) (entry_sub bytes start stop)
+        (if (|| (Std.Bool.not escaped) (== i stop)) (part bytes start stop)
           (do
             (let out (Std.Bytes.Buf.new))
             (set i start)
@@ -128,9 +132,9 @@
                           (if (&& (>= hi 0) (>= lo 0))
                             (do (set c (+ (* hi 16) lo)) (set i (+ i 3)))))))))
                 (Std.Bytes.Buf.push_byte out (Std.Byte.from_int c))))
-            (Std.Bytes.to_hex (Std.Bytes.Buf.freeze out))))))
+            (Std.Bytes.Buf.freeze out)))))
 
-    (fn parse_line ((bytes Std.Bytes) (escaped Bool)) (returns String)
+    (fn decode ((bytes Std.Bytes) (escaped Bool) (tag Tag)) (returns String)
       (do
         (let n (Std.Bytes.len bytes))
         (let name_end (stop_at bytes 0 9))
@@ -142,11 +146,23 @@
               (match (entry_text (entry_sub bytes file file_end))
                 ("u-ctags" "u") ("e-ctags" "e") (_ "-"))
               "-")
-            (do
-              (let details (address bytes (+ file_end 1)))
-              (if (== details "-") "-"
-                (Std.String.join [(field bytes 0 name_end escaped)
-                                  (field bytes file file_end escaped) details] (~sep ":"))))))))
+            (if (address bytes (+ file_end 1) tag)
+              (do
+                (set (.name tag) (field bytes 0 name_end escaped))
+                (set (.file tag) (field bytes file file_end escaped))
+                "tag")
+              "-")))))
+
+    (fn parse_line ((bytes Std.Bytes) (escaped Bool)) (returns String)
+      (do
+        (let tag (empty_tag))
+        (match (decode bytes escaped tag)
+          ("tag" (Std.String.join
+            [(Std.Bytes.to_hex (.name tag)) (Std.Bytes.to_hex (.file tag))
+             (.line tag) (Std.Bytes.to_hex (.kind tag)) "" (.hint tag)
+             (.direction tag) (Std.Bytes.to_hex (.body tag)) (Std.Int.to_string (.skip tag))]
+            (~sep ":")))
+          (status status))))
 
     (fn parse_lines ((lines (Std.Array String)) (universal Bool)) (returns String)
       (do

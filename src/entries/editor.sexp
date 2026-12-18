@@ -66,23 +66,11 @@
   (fn em_editor_entry ((l Std.Foreign.C.VoidPtr) (kind Int) (fields Int)) (returns Bool)
     (match kind
       (26 (do
-            ; A provider-less headless Neovim emits an error on getreg("*")
-            ; or getreg("+"); retain the two empty entries without probing it.
-            (let (mut clipboard) true)
-            (if (|| (em_is l 1 "*") (em_is l 1 "+"))
-              (do
-                (em_vim l "fn" "has")
-                (LuaApi.push l "clipboard")
-                (em_call l 1 1)
-                (set clipboard (!= (em_int l -1) 0))
-                (em_set l -2)))
-            (if clipboard
-              (do
-                (em_vim l "fn" "getreg")
-                (em_dup l 1)
-                (LuaApi.Raw.lua_pushinteger l 1)
-                (em_call l 2 1))
-              (LuaApi.push l ""))
+            ; Let Neovim resolve all registers, including provider warnings.
+            (em_vim l "fn" "getreg")
+            (em_dup l 1)
+            (LuaApi.Raw.lua_pushinteger l 1)
+            (em_call l 2 1)
             (let content (em_top l))
             (em_copy l fields "content" content)
             (em_copy l fields "value" 1)

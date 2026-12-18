@@ -77,6 +77,50 @@ assert(vim.wait(2000,function() return p.manager:num_results()==1 end,5),"sectio
 p:close()
 local ok,msg=pcall(b.man_pages,{sections="1"})
 assert(not ok and tostring(msg):find("sections should be a list",1,true),tostring(msg))
+-- Exercise both synchronous and paged tag files with the same records.
+local records={
+  "!_TAG_OUTPUT_MODE\tu-ctags\t//",
+  "needle\\x3a1\tfile\\x20one\t/^\tneedle:1$/;\"\tkind:function\tline:37",
+  "back\tfile\\x20one\t?^back$?;\"\tkind:v",
+  "invalid\tfile\\x20one\t:call Bad()",
+  "skip\tbad\\nfile\t42",
+  "numeric\tfile\\x20one\t0009;\"\tkind:ignored",
+  "combined\tfile\\x20one\t12;/^line$/;\"",
+}
+local tags=root.."/ctags"
+for _,large in ipairs({false,true}) do
+  local data=vim.deepcopy(records)
+  if large then
+    for i=1,5000 do data[#data+1]="symbol"..i.."\tfile\\x20one\t/^function f()$/;\"\tkind:f" end
+  end
+  vim.fn.writefile(data,tags,"b")
+  p=open_active(b.tags,{ctags_file=tags,cwd=root,previewer=false,initial_mode="normal"})
+  local count=large and 5004 or 4
+  assert(vim.wait(5000,function()return p.manager:num_results()==count end,5),p.manager:num_results())
+  local rows=p.finder.results
+  local first=rows[1]
+  assert(first.tag=="needle:1" and first.filename=="file one" and first.path==root.."/file one",vim.inspect(first))
+  assert(first.kind=="function" and first.source_lnum==37 and first.scode=="needle:1$")
+  assert(first.pattern=="^\tneedle:1$" and first.direction=="/" and first.ordinal=="file one: needle:1")
+  assert(rows[2].direction=="?" and rows[2].path==first.path)
+  assert(rows[3].lnum==9 and rows[3].kind==nil and rows[4].lnum==12)
+  if large then assert(rows[count].tag=="symbol5000") end
+  p:close()
+end
+-- The path cache must leave custom entries and explicit paths intact.
+vim.fn.writefile({"first","second"},tags)
+local custom={}
+p=open_active(b.tags,{ctags_file=tags,cwd=root,previewer=false,initial_mode="normal",
+  entry_maker=function(line)
+    local row={ordinal=line,display=line,filename="shared"}
+    if line=="second" then row.path="explicit" end
+    custom[line]=row
+    return row
+  end})
+assert(vim.wait(4000,function() return p.manager:num_results()==2 end,5))
+assert(p.finder.results[1]==custom.first and custom.first.path==root.."/shared")
+assert(p.finder.results[2]==custom.second and custom.second.path=="explicit")
+p:close()
 vim.opt.runtimepath:remove(root)
 vim.fn.delete(root,"rf")
 print("PASS: native help tags, planet assets, and asynchronous manual-page source")

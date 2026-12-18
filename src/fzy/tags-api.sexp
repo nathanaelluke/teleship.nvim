@@ -207,49 +207,53 @@
         (LuaApi.pop l 1)
         path))
 
-    (fn resolve ((l Std.Foreign.C.VoidPtr) (paths Int) (base String) (file String) (current String))
-      (returns String) (errors :callback)
-      (do
-        (let cached (NativeCommand.named_get l paths file))
-        (let kind (LuaApi.type_at l cached))
-        (let stored (LuaApi.text l cached))
-        (LuaApi.pop l 1)
-        (if (> kind 0) stored
-          (do
-            (let path (absolute l base file))
-            (let choice (if (|| (== current "") (== (realpath l path) current)) path ""))
-            (LuaApi.push l choice)
-            (NativeCommand.named_set l paths file (LuaApi.top l))
-            (LuaApi.pop l 1)
-            choice))))
-
-    (fn tag_record ((l Std.Foreign.C.VoidPtr) (paths Int) (base String) (current String) (record String))
+    ; Cache both resolved and rejected paths as Lua values. On a hit, the
+    ; caller can attach the path directly to the entry without another copy.
+    (fn resolve ((l Std.Foreign.C.VoidPtr) (paths Int) (base String) (file Int) (current String))
       (returns Bool) (errors :callback)
-      (match (Std.String.split record (~on ":"))
-        ([tag file line kind bare hint direction body skip]
-          (if (valid_path file)
-            (do
-              (let path (resolve l paths base file current))
-              (if (== path "") false
-                (do
-                  (LuaApi.table l 0 12)
-                  (let row (LuaApi.top l))
-                  (set_raw l row "tag" tag)
-                  (set_raw l row "filename" file)
-                  (set_raw l row "path" path)
-                  (NativePicker.set_number l row "lnum" (int_value line 1))
-                  (NativePicker.set_number l row "col" 1)
-                  (if (!= hint "") (NativePicker.set_number l row "source_lnum" (int_value hint 1)))
-                  (if (!= kind "") (set_raw l row "kind" kind))
-                  (if (!= direction "n")
-                    (do
-                      (let bytes (entry_bytes body))
-                      (set_text l row "direction" direction)
-                      (set_raw l row "pattern" body)
-                      (set_raw l row "scode" (entry_sub bytes (int_value skip 0) (Std.Bytes.len bytes)))))
-                  true)))
-            false))
-        (_ false)))
+      (do
+        (LuaSafe.copy l file)
+        (NativePicker.key_get l paths)
+        (if (== (LuaApi.type_at l -1) 0)
+          (do
+            (LuaApi.pop l 1)
+            (let encoded (NativeCommand.hex l file))
+            (let path (if (valid_path encoded) (absolute l base encoded) ""))
+            (if (&& (!= path "") (|| (== current "") (== (realpath l path) current)))
+              (NativeCommand.push_hex l path)
+              (LuaApi.boolean l false))
+            (LuaSafe.copy l file)
+            (LuaSafe.copy l -2)
+            (NativePicker.key_set l paths)))
+        (NativePicker.at_bool l -1)))
+
+    (fn tag_record ((l Std.Foreign.C.VoidPtr) (paths Int) (base String) (current String) (tag TelescopeTags.Tag))
+      (returns Bool) (errors :callback)
+      (do
+        (LuaApi.Raw.lua_pushlstring l (.file tag))
+        (let file (LuaApi.top l))
+        (if (resolve l paths base file current)
+          (do
+            (let path (LuaApi.top l))
+            (LuaApi.table l 0 12)
+            (let row (LuaApi.top l))
+            (LuaApi.Raw.lua_pushlstring l (.name tag)) (LuaApi.set_field l row "tag")
+            (NativePicker.assign l row "filename" file)
+            (NativePicker.assign l row "path" path)
+            (NativePicker.set_number l row "lnum" (int_value (.line tag) 1))
+            (NativePicker.set_number l row "col" 1)
+            (if (!= (.hint tag) "") (NativePicker.set_number l row "source_lnum" (int_value (.hint tag) 1)))
+            (if (> (Std.Bytes.len (.kind tag)) 0)
+              (do (LuaApi.Raw.lua_pushlstring l (.kind tag)) (LuaApi.set_field l row "kind")))
+            (if (!= (.direction tag) "n")
+              (do
+                (let body (.body tag))
+                (set_text l row "direction" (.direction tag))
+                (LuaApi.Raw.lua_pushlstring l body) (LuaApi.set_field l row "pattern")
+                (LuaApi.Raw.lua_pushlstring l (TelescopeTags.part body (.skip tag) (Std.Bytes.len body)))
+                (LuaApi.set_field l row "scode")))
+            true)
+          false)))
 
     (fn append_line ((l Std.Foreign.C.VoidPtr) (input Int) (rows Int) (paths Int) (base String)
                      (current String) (factory Int) (custom Bool) (escaped Bool))
@@ -262,26 +266,24 @@
             (let item (call_one l input))
             (if (NativePicker.check_table l item)
               (do
-                (let filename (raw l item "filename"))
-                (if (valid_path filename)
+                (let filename (LuaSafe.result l item "filename"))
+                (if (&& (== (LuaApi.type_at l filename) 4) (resolve l paths base filename current))
                   (do
-                    (let path (resolve l paths base filename current))
-                    (if (!= path "")
+                    ; Preserve custom entry identity and an explicit path.
+                    (let path (LuaApi.top l))
+                    (if (== (raw l item "path") "")
                       (do
-                        ; Preserve custom entry identity and an explicit path.
-                        (if (== (raw l item "path") "")
-                          (do
-                            (LuaApi.push l "path")
-                            (NativeCommand.push_hex l path)
-                            (NativePicker.key_set l item)))
-                        (append l rows item))))))))
+                        (LuaApi.push l "path")
+                        (LuaSafe.copy l path)
+                        (NativePicker.key_set l item)))
+                    (append l rows item))))))
           (do
-            (let record (TelescopeTags.parse_line (LuaApi.bytes l input) escaped))
-            (match record
+            (let tag (TelescopeTags.empty_tag))
+            (match (TelescopeTags.decode (LuaApi.bytes l input) escaped tag)
               ("u" (set mode true))
               ("e" (set mode false))
               ("-" ())
-              (_ (if (tag_record l paths base current record)
+              (_ (if (tag_record l paths base current tag)
                 (do
                   (let decoded (LuaApi.top l))
                   (LuaSafe.copy l factory)
@@ -425,8 +427,7 @@
                 (if (&& (== stop length) (Std.Bool.not eof)) (break))
                 (let end (if (&& (> stop start) (== (entry_chr bytes (- stop 1)) 13)) (- stop 1) stop))
                 (LuaApi.Raw.lua_pushlstring l
-                  (Std.Clone.clone (Std.Bytes.Slice.raw_take
-                    (Std.Bytes.Slice.raw_drop (Std.Bytes.raw_slice bytes) start) (- end start))))
+                  (TelescopeTags.part bytes start end))
                 (set escaped (append_line l (LuaApi.top l) rows paths base current factory custom escaped))
                 (NativePicker.set_top l factory)
                 (set count (+ count 1))
@@ -435,7 +436,7 @@
             (if (&& eof (>= start length))
               (next_file l state)
               (do
-                (if (< start length) (NativeCommand.push_hex l (entry_sub bytes start length)) (LuaApi.push l ""))
+                (if (< start length) (LuaApi.Raw.lua_pushlstring l (TelescopeTags.part bytes start length)) (LuaApi.push l ""))
                 (LuaApi.set_field l state "pending")))))
         (NativePicker.set_top l before)))
 
@@ -1083,40 +1084,18 @@
         ; Tree-sitter ranges use zero-based byte columns, unlike grep entries.
         (cursor l (clamp (number l entry "lnum" 1) (line_count l)) (number l entry "col" 0))))
 
-    (fn select_symbol ((l Std.Foreign.C.VoidPtr)) (returns Unit) (errors :callback)
+    ; Replace only select_default. The public actions close the prompt
+    ; with cursor restoration before scheduling insertion in the editor.
+    (fn attach_symbol ((l Std.Foreign.C.VoidPtr)) (returns Int) (errors :callback)
       (do
-        (let value (LuaSafe.result l 1 "value"))
-        (if (NativePicker.check_table l value)
-          (do
-            (NativeEvents.vim_field l "schedule")
-            (LuaApi.table l 0 3)
-            (let state (LuaApi.top l))
-            (NativePicker.at l value 1)
-            (LuaApi.set_field l state "glyph")
-            (NativePicker.set_number l state "bufnr" (number l -10004 "bufnr" 0))
-            (set_flag l state "insert" (bool l -10004 "_ship_insert" false))
-            (closure l 31 state)
-            (NativePicker.erase l state)
-            (LuaSafe.invoke l 1 0)))))
-
-    (fn insert_symbol ((l Std.Foreign.C.VoidPtr)) (returns Unit) (errors :callback)
-      (do
-        (api l "nvim_get_current_buf")
-        (LuaSafe.invoke l 0 1)
-        (if (== (NativePicker.at_int l -1) (NativePicker.int_field l -10004 "bufnr"))
-          (do
-            (if (NativePicker.bool_field l -10004 "insert") (editor_command l "startinsert" "" false))
-            (api l "nvim_put")
-            (NativeEvents.vim_field l "split")
-            (LuaApi.get_field l -10004 "glyph")
-            (LuaApi.push l "\n")
-            (LuaApi.table l 0 1)
-            (set_flag l (LuaApi.top l) "plain" true)
-            (LuaSafe.invoke l 3 1)
-            (LuaApi.push l "")
-            (LuaApi.boolean l true)
-            (LuaApi.boolean l true)
-            (LuaSafe.invoke l 4 0)))))
+        (let actions (NativeCommand.require_table l "telescope.actions"))
+        (let select (LuaSafe.result l actions "select_default"))
+        (LuaSafe.get_field l select "replace")
+        (LuaSafe.copy l select)
+        (LuaSafe.get_field l actions (if (bool l -10004 "_ship_insert" false) "insert_symbol_i" "insert_symbol"))
+        (LuaSafe.invoke l 2 0)
+        (LuaApi.boolean l true)
+        1))
 
     (fn select_type ((l Std.Foreign.C.VoidPtr)) (returns Unit) (errors :callback)
       (do
@@ -1169,6 +1148,16 @@
         (LuaApi.table l 0 0)
         (let callbacks (LuaApi.top l))
         (inventory l builtins "b:" callbacks choices)
+        ; Native functions have no Lua source file. Preview their documented
+        ; signatures while retaining real source locations for extensions.
+        (let builtin_count (NativePicker.length l callbacks))
+        (api l "nvim_get_runtime_file")
+        (LuaApi.push l "data/builtin/pickers.txt")
+        (LuaApi.boolean l false)
+        (LuaSafe.invoke l 2 1)
+        (NativePicker.at l -1 1)
+        (let reference (NativeCommand.hex l -1))
+        (LuaApi.pop l 2)
         (if (bool l opts "include_extensions" false)
           (do
             (let registry (NativeCommand.extensions l))
@@ -1184,7 +1173,8 @@
               (do
                 (NativePicker.at l callbacks (int_value index 0))
                 (let callback (LuaApi.top l))
-                (let source (source_name l callback))
+                (let path (source_name l callback))
+                (let source (if (&& (== path "") (<= (int_value index 0) builtin_count)) reference path))
                 (LuaApi.table l 0 2)
                 (let value (LuaApi.top l))
                 (set_raw l value "text" label)
@@ -1281,7 +1271,7 @@
         (NativePicker.assign l spec "sorter" order)
         (preview l opts config op spec)
         (closure l (+ op 10) opts)
-        (LuaApi.set_field l spec "on_select")
+        (LuaApi.set_field l spec (if (== op 4) "attach_mappings" "on_select"))
         (LuaSafe.get_field l pickers "new")
         (LuaSafe.copy l opts)
         (LuaSafe.copy l spec)
@@ -1325,11 +1315,10 @@
           (11 (do (go_tag l 1 command) 0))
           (12 (do (go_tag l 1 command) 0))
           (13 (do (go_tree l 1 command) 0))
-          (14 (do (select_symbol l) 0))
+          (14 (attach_symbol l))
           (15 (do (select_type l) 0))
           (16 (do (select_picker l) 0))
           (30 (do (LuaApi.boolean l (Std.String.ends_with (LuaApi.text l 1) (~suffix ".json"))) 1))
-          (31 (do (insert_symbol l) 0))
           (32 (do
             (LuaApi.get_field l -10004 "callback")
             (LuaApi.get_field l -10004 "options")

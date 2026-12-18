@@ -197,6 +197,15 @@
             (LuaSafe.invoke l 6 1)
             false))))
 
+    (fn return_filtered ((l Std.Foreign.C.VoidPtr) (native Bool) (filter Int) (entry Int))
+      (returns Int) (errors :callback)
+      (if native 2
+        (do
+          ; LuaJIT loses the local callback name at a native call boundary.
+          (if (== (LuaApi.type_at l filter) 0)
+            (LuaSafe.bad l "attempt to call local 'cb_filter' (a nil value)"))
+          (tail l filter [entry]))))
+
     ; In native mode the add and filter callbacks are not called: the result
     ; is 1 (add, score on top), 2 (filtered) or 0, for the picker to apply.
     ; Otherwise this returns the callback's result count, as Sorter:score.
@@ -211,7 +220,7 @@
         (if (filtered l score)
           (do
             (mark_discarded l self prompt ordinal address)
-            (if native 2 (tail l filter [entry])))
+            (return_filtered l native filter entry))
           (if native (if (&& pure scored_natively) 3 1)
             (if (NativePicker.at_bool l add) (tail l add [score entry]) 1)))))
 
@@ -234,7 +243,7 @@
           (do
           (let discard (was_discarded l self prompt ordinal address))
           (if (== discard 1)
-            (if native 2 (tail l filter [entry]))
+            (return_filtered l native filter entry)
             (do
               (let filter_plain (LuaSafe.get_field_pure l self "filter_function"))
               (let plain_filter (&& (== discard 0) filter_plain))
@@ -248,7 +257,7 @@
                     (method l tags "insert" [tags entry] 0))
                   (call l filter_fn [self prompt entry add filter] 2)
                   (if (filtered l -2)
-                    (if native 2 (tail l filter [entry]))
+                    (return_filtered l native filter entry)
                     (aggregate l self (LuaApi.top l) entry add filter ordinal native false address))))))))))
 
     (fn score ((l Std.Foreign.C.VoidPtr)) (returns Int) (errors :callback)
@@ -285,7 +294,15 @@
           (do
             (let math (LuaSafe.result l -10002 "math"))
             (LuaApi.Raw.lua_pushnumber l 0.25)
-            (method l math "pow" [field (LuaApi.top l)] 1)
+            ; LuaJIT cannot infer a function name across the native pcall.
+            (match (method l math "pow" [field (LuaApi.top l)] 1)
+              ((error :callback)
+                (do
+                  (let message (LuaApi.text l -1))
+                  (if (Std.String.starts_with message (~prefix "bad argument #1 to '?'"))
+                    (LuaSafe.bad l (Std.String.replace_first message (~from "'?'") (~to "'pow'"))))
+                  (error :callback)))
+              (_ ()))
             (let factor (number l -1))
             (if (Std.Float.numeric_less factor 2.0) factor 2.0)))))
 

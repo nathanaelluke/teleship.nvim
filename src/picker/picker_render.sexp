@@ -122,8 +122,8 @@
             (let group (field_string l 1 "_current_prefix_hl_group"))
             (emphasize l buf ns 0 0 (Std.String.raw_byte_len prefix)
               (if (== group "") "TelescopePromptPrefix" group) 100)))))
-    ; A display callback runs once for each visible entry on a new result
-    ; snapshot. Selection changes reuse its text and its highlight spans.
+    ; Cache the inserted text and display highlights independently of
+    ; the selected row's dynamic sorter highlights.
     (fn display_record ((l L) (entry Int)) (returns Unit) (errors :callback)
       (do
         (A.table l 3 0)
@@ -158,7 +158,7 @@
         (set_top l record)))
     ; Stock adds each entry's display once, when the manager inserts it.
     ; Redraws here reuse that record until the manager, prompt or prefix
-    ; changes, so display and highlighter callbacks run once per entry.
+    ; changes. Selection resolves the chosen entry again below.
     (fn display_cached ((l L) (entry Int)) (returns Unit) (errors :callback)
       (do
         (let manager (S.result l 1 "manager"))
@@ -276,7 +276,7 @@
       (render_some l false -1 -1))
     ; Redraw only rows ra and rb (partial), or every row. A selection move
     ; that keeps the same visible rows only changes the two rows involved.
-    (fn render_some ((l L) (partial Bool) (ra Int) (rb Int)) (returns Unit) (errors :callback)
+    (fn render_some ((l L) (partial Bool) (ra Int) (rb Int) (?selecting Bool (= false))) (returns Unit) (errors :callback)
       (do
         (let initial (A.top l))
         (let buf (int_field l 1 "_owned_results_bufnr"))
@@ -363,7 +363,20 @@
                 (if (== sel row)
                   (do
                     (push_int l row) (let line (A.top l))
-                    (A.get_field l 1 "_prompt") (at l lines (+ 1 row))
+                    (A.get_field l 1 "_prompt")
+                    ; Picker:set_selection resolves the entry again for hi_sorter.
+                    ; A dynamic display can change after insertion in the manager.
+                    (if selecting
+                      (do
+                        (loader_fn l "telescope.pickers.entry_display" "resolve")
+                        (push_value l 1) (at l visible i)
+                        (if (&& (A.call l 2 1) (== (A.type_at l -1) 4))
+                          (do
+                            (A.push l (result_prefix l true marked))
+                            (A.Raw.lua_insert l (A.c -2))
+                            (A.Raw.lua_concat l (A.c 2)))
+                          (do (A.pop l 1) (at l lines (+ 1 row)))))
+                      (at l lines (+ 1 row)))
                     (picker_method l "highlighter" "hi_sorter" [line (+ line 1) (+ line 2)])
                     (A.pop l 3)))
                 (A.pop l 1)) ())))
@@ -399,10 +412,9 @@
         (let same (&& (check_table l -1) (equal l -1 -2) (has l 1 "_rendered_sel")
                       (== (int_field l 1 "_rendered_h") h)))
         (A.pop l 2)
-        (if same
-          (render_some l true (int_field l 1 "_rendered_sel")
-            (if (has l 1 "_selection_row") (int_field l 1 "_selection_row") -1))
-          (render_rows l))
+        (render_some l same (int_field l 1 "_rendered_sel")
+          (if (has l 1 "_selection_row") (int_field l 1 "_selection_row") -1)
+          (~selecting true))
         (if changed
           (do
             (A.get_field l 1 "on_selection_changed")

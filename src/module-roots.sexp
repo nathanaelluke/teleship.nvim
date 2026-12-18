@@ -17,6 +17,8 @@
       (let _ (ship_cb_native_editor_accept l))
       (let _ (ship_cb_native_buffer_mru l))
       (let _ (ship_cb_native_buffer_attach l))
+      (let _ (ship_cb_native_color_path l))
+      (let _ (ship_cb_native_color_buffer l))
       (let _ (ship_cb_native_editor_color_preview l))
       (let _ (ship_cb_native_editor_color_restore l))
       (let _ (ship_cb_native_editor_color_complete l))

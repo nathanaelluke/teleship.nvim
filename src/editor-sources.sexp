@@ -147,17 +147,24 @@
             (if (Std.Bool.not (NativeTelescope.truth s opts "default_selection_index" false))
               (FilePane.put_int s opts "default_selection_index" selected))))
         1))
-    (fn buffer_lines ((s Std.Foreign.C.VoidPtr) (opts Int)) (returns Int) (errors (:preview String))
+    ; Leave the filename and the snapshot of lines on the stack.
+    (fn buffer_snapshot ((s Std.Foreign.C.VoidPtr) (opts Int)) (returns Int) (errors (:preview String))
       (do
         (NativeConfig.get_raw s opts "bufnr")
         (let requested (PV.num s -1))
         (LuaApi.pop s 1)
         (let buf (if (> requested 0) requested (current_buf s)))
-        (let filename (buffer_name s buf))
+        (PV.api s "nvim_buf_get_name")
+        (nfile_number s buf) (PV.call s 1 1)
         (PV.api s "nvim_buf_get_lines")
         (nfile_number s buf) (nfile_number s 0) (nfile_number s -1) (LuaApi.boolean s false)
         (PV.call s 4 1)
+        buf))
+    (fn buffer_lines ((s Std.Foreign.C.VoidPtr) (opts Int)) (returns Int) (errors (:preview String))
+      (do
+        (let buf (buffer_snapshot s opts))
         (let lines (LuaApi.top s))
+        (let filename (- lines 1))
         (let length (PV.length s lines))
         (LuaApi.table s length 0)
         (let out (LuaApi.top s))
@@ -168,7 +175,7 @@
             (let entry (LuaApi.top s))
             (FilePane.put_int s entry "bufnr" buf)
             (FilePane.put_int s entry "lnum" line)
-            (LuaApi.Raw.lua_pushlstring s filename)
+            (PV.duplicate s filename)
             (LuaApi.set_field s entry "filename")
             (PV.rawget s lines line)
             (LuaApi.set_field s entry "text")
@@ -509,8 +516,8 @@
           (while (!= (LuaApi.integer (LuaApi.Raw.lua_next s (LuaApi.c loaded))) 0)
             (do
               (let item (LuaApi.text s -2))
-              ; plenary.reload.reload_module matches anywhere in the name.
-              (if (Std.String.contains item (~needle name)) (Std.Array.Buf.push keys item))
+              ; plenary.reload defaults to a literal prefix match.
+              (if (Std.String.starts_with item (~prefix name)) (Std.Array.Buf.push keys item))
               (LuaApi.pop s 1)))
           (for (key (Std.Array.Buf.freeze keys))
             (do

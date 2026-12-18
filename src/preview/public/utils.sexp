@@ -102,6 +102,9 @@
         (let settings (LuaApi.top s))
         (for (name ["cwd" "env" "timeout"])
           (PreviewClass.copy_field s opts name settings name))
+        ; Plenary jobs replace the environment when env is supplied.
+        (if (PreviewClass.has s settings "env")
+          (PreviewSource.put_bool s settings "clear_env" true))
         (if (> stdin 0) (do (PV.duplicate s stdin) (LuaApi.set_field s settings "stdin")))
         (PreviewAsync.schedule s ctx stage)
         (PV.call s 3 1)

@@ -61,7 +61,7 @@
           ((or "close" "_close") (do (close_restoring_cursor l picker) 0))
           ("center" (do (action_command l "normal! zz") 0))
           ("open_qflist" (do (action_command l "botright copen") 0))
-          ("open_loclist" (do (action_command l "botright lopen") 0))
+          ("open_loclist" (do (action_command l "lopen") 0))
           ((or "insert_original_cword" "insert_original_cWORD" "insert_original_cfile" "insert_original_cline")
             (do
               (let source (Std.String.replace key (~from "insert_") (~to "")))

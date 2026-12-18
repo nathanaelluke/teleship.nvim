@@ -179,6 +179,7 @@
               (A.boolean l (< (length l -2) (length l -1))) 1))
           (43 (match (frame_retitle l) (n n) ((error (:preview msg)) (do (S.bad l msg) 0))))
           (84 (default_layout l))
+          (90 (frame_hide_preview l))
           ((or 85 86 87)
             (match (frame_lifecycle l op) (n n) ((error (:preview msg)) (do (S.bad l msg) 0))))
           ((or 44 45) (maybe_queue_input l (== op 45)))

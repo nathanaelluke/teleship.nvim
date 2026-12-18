@@ -2,10 +2,10 @@
 
 telescope.nvim but it's [ship](https://ship-lang.dev) instead of lua.
 
+written in [Ship nightly](https://ship-lang.dev/download/) `c22fa7bb3bd2043d531ec18d87b5b1bd` (2026-12-15). linux only.
+
 ```lua
-{ "nathanaelluke/teleship.nvim", version = "*", build = "sh build.sh .", opts = {} }
+{ "nathanaelluke/teleship.nvim", build = "sh build.sh .", opts = {} }
 ```
 
-`build.sh` grabs the prebuilt x86_64 build for the release. set `SHIP_SDK` to build it yourself.
-
-linux only.
+set `SHIP_SDK` to the unpacked Ship source directory and put `shipc` on your PATH, or set `SHIP_C` to its full path.

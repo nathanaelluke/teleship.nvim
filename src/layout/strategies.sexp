@@ -251,7 +251,14 @@
     (fn shape ((s L) (picker Int) (name String) (config Int) (cols Int) (rows Int))
       (returns Int) (errors :callback (:invalid String) (:preview String))
       (do
-        (B.raw_field s picker "original_win_id")
+        (LuaSafe.get_field s picker "original_win_id")
+        ; Cursor layouts require the window captured when the picker opened.
+        ; Let the API report invalid values instead of coercing nil to win 0.
+        (if (&& (== name "cursor") (!= (A.type_at s -1) 3))
+          (do
+            (PV.api s "nvim_win_get_position")
+            (PV.duplicate s -2)
+            (PV.call s 1 0)))
         (let origin (if (== name "cursor") (PV.num s -1) 0))
         (A.pop s 1)
         (let grid (B.grid s origin))

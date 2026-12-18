@@ -307,8 +307,11 @@
                 (let args (LuaApi.top s))
                 (let _ (GitHost.push_argv s [cmd arg1 arg2]))
                 (LuaApi.set_field s args "writer")
-                (LuaApi.table s 0 2)
-                (PreviewSource.put_str s -2 "MANWIDTH" (Std.Int.to_string
+                (LuaApi.table s 0 3)
+                (let env (LuaApi.top s))
+                (for (name ["PATH" "MANPATH"])
+                  (do (PV.field s "env" name) (LuaApi.set_field s env name)))
+                (PreviewSource.put_str s env "MANWIDTH" (Std.Int.to_string
                   (PreviewFile.dimension s win "nvim_win_get_width")))
                 (LuaApi.set_field s args "env")
                 (PV.call s 3 0)

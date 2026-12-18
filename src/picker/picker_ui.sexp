@@ -224,8 +224,10 @@
           (set_top l before)
           (if (bool_field l 1 "_mounted")
             (do
-              (api l "command") (A.push l "stopinsert")
-              (if (Std.Bool.not (A.call l 1 0)) (A.pop l 1))
+              ; A BufLeave cleanup must preserve the destination window’s mode.
+              (if (Std.Bool.not (bool_field l 1 "_leave_close"))
+                (do (api l "command") (A.push l "stopinsert")
+                  (if (Std.Bool.not (A.call l 1 0)) (A.pop l 1))))
               (if (bool_field l 1 "_custom_layout")
                 (do
                   (A.get_field l 1 "layout")
@@ -261,17 +263,22 @@
             ; The custom layout owns cleanup; these handles are used only
             ; as stable input/output bindings, never deleted by this picker.
             (set_number l 1 (++ "_owned_" (++ name "_bufnr")) buf)
-            (set_number l status (++ name "_win") win)
-            (set_number l status (++ name "_bufnr") buf)
             (S.get_field l entry "border")
-            (if (check_table l -1)
-              (do (S.get_field l -1 "winid") (A.set_field l status (++ name "_border_win")))
-              (clear l status (++ name "_border_win")))
+            ; Status records the original handles. The picker and layout
+            ; expose the currently mounted windows after resizing.
+            (if (> status 0)
+              (do
+                (set_number l status (++ name "_win") win)
+                (set_number l status (++ name "_bufnr") buf)
+                (if (check_table l -1)
+                  (do (S.get_field l -1 "winid") (A.set_field l status (++ name "_border_win")))
+                  (clear l status (++ name "_border_win")))))
             (A.set_field l 1 (++ name "_border")))
           (if required (S.bad l (++ "Invalid custom layout: missing " name))
             (do
-              (for (suffix ["_win" "_bufnr" "_border_win"])
-                (clear l status (++ name suffix)))
+              (if (> status 0)
+                (for (suffix ["_win" "_bufnr" "_border_win"])
+                  (clear l status (++ name suffix))))
               (clear l 1 (++ name "_border"))
               (clear l 1 (++ name "_win")) (clear l 1 (++ name "_bufnr")))))
         (A.pop l 1)
@@ -283,14 +290,15 @@
         (let same (equal l -1 layout))
         (A.pop l 1)
         (assign l 1 "layout" layout)
-        (if (&& same (bool_field l 1 "status")) (A.get_field l 1 "status")
+        (let bound (&& same (bool_field l 1 "status")))
+        (if bound (A.get_field l 1 "status")
           (A.table l 0 12))
         (let status (A.top l))
         (assign l status "layout" layout)
         (assign l status "picker" 1)
         (let p (custom_area l layout status "prompt" true))
         (let r (custom_area l layout status "results" true))
-        (let v (custom_area l layout status "preview" false))
+        (let v (custom_area l layout (if bound 0 status) "preview" false))
         (api l "win_get_height") (push_int l r) (S.invoke l 1 1)
         (A.set_field l 1 "_results_height")
         (set_number l 1 "max_results" (int_field l 1 "__scrolling_limit"))

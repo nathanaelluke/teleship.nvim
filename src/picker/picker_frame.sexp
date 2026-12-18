@@ -263,6 +263,7 @@
         (let options (S.result l source name))
         (if (check_table l options)
           (do
+            (if (== name "preview") (clear l layout "_hide_preview"))
             (let title (match name ("prompt" "Prompt") ("results" "Results") (_ "Preview")))
             (let existing (S.result l layout name))
             (let previous (if (&& resize (check_table l existing)) (int_field l existing "winid") 0))
@@ -319,10 +320,18 @@
                     (if (&& (check_table l state) (has l state "winid"))
                       (set_number l state "winid" win)))))))
           (if (== name "preview")
-            (do
-              (if resize (clean_window l name))
-              (for (suffix ["_win" "_bufnr" "_border"]) (clear l 1 (++ name suffix)))
-              (clear l layout name))
+            (if (&& resize (bool_field l layout "preview"))
+              (do
+                ; Telescope moves prompt and results before closing the preview
+                ; on the next tick. A second update may already have restored it.
+                (let win (int_field l 1 "preview_win"))
+                (set_number l layout "_hide_preview" win)
+                (PV.vim l "defer_fn")
+                (nested l 90) (push_value l 1) (push_value l layout) (push_int l win)
+                (finish_closure l 3) (push_int l 0) (S.invoke l 2 0))
+              (do
+                (for (suffix ["_win" "_bufnr" "_border"]) (clear l 1 (++ name suffix)))
+                (clear l layout name)))
             (S.bad l (++ "Missing layout window: " name))))
         (set_top l before)))
     ; Preserve the visible edge as well as the selected row. Merely writing
@@ -466,6 +475,19 @@
               (TelescopeScreenABI.close l win))
             (if (check_table l edge) (TelescopeScreenABI.close l (int_field l edge "winid")))))
         (set_top l before)))
+    (fn frame_hide_preview ((l L)) (returns Int) (errors :callback)
+      (do
+        (set_top l 0)
+        (picker_prepend l)
+        (push_value l -10007)
+        (let win (at_int l -10008))
+        (if (&& (> win 0) (== (int_field l 2 "_hide_preview") win))
+          (do
+            (clear l 2 "_hide_preview")
+            (let pane (S.result l 2 "preview"))
+            (if (&& (check_table l pane) (== (int_field l pane "winid") win))
+              (do (frame_unmount_area l 2 "preview") (clear l 2 "preview")))))
+        0))
     (fn frame_lifecycle ((l L) (op Int)) (returns Int) (errors :callback (:preview String))
       (do
         (set_top l 1)

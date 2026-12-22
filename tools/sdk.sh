@@ -1,6 +1,6 @@
 #!/bin/sh
 # Unpack the pinned Ship nightly and export the sources a native library
-# needs. Linux x86-64 with glibc 2.39+, Clang and LLD.
+# needs. Linux x86-64 with glibc 2.44+, Clang and LLD.
 set -eu
 build=d40d58327e9147a00cec00679f66063b32f6285ab03c14c022a9130bd5dc0d70
 url=https://ship-lang.dev/downloads/ship-linux-amd64-$(printf %.32s $build).tar.gz

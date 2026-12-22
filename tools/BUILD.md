@@ -2,7 +2,7 @@
 
 ## Local development
 
-Install Clang, LLD and Python 3 on Linux x86-64 with glibc 2.39+, which the Ship compiler needs. `tools/sdk.sh` downloads the nightly named in the [README](../README.md), checks its hash and exports the standard library and C runtime. It doesn't touch an existing Ship install.
+Install Clang, LLD and Python 3 on Linux x86-64 with glibc 2.44+, which the Ship compiler needs. `tools/sdk.sh` downloads the nightly named in the [README](../README.md), checks its hash and exports the standard library and C runtime. It doesn't touch an existing Ship install.
 
 ```sh
 export SHIP_SDK="$HOME/.cache/teleship/ship"

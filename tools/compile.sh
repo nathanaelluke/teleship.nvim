@@ -5,11 +5,14 @@ set -eu
 root=$(CDPATH="" cd -- "$(dirname -- "$0")/.." && pwd)
 s="$root/src"
 target=$1 tmp=$2 so=$3
-: "${SHIP_C:=shipc}" "${CLANG:=clang}" "${SHIP_SDK:?set SHIP_SDK to the Ship source tree}"
-vendor="$SHIP_SDK/bootstrap/vendor"
+: "${CLANG:=clang}" "${SHIP_SDK:?set SHIP_SDK to the directory made by tools/sdk.sh}"
+vendor="$SHIP_SDK/vendor"
 test -f "$vendor/runtime_posix/rt_os_posix.c" || { echo "Ship runtime missing in $vendor" >&2; exit 1; }
 
-"$SHIP_C" --program files_abi_root \
+"$SHIP_SDK/shipc" --program files_abi_root --std-base StdCore "$SHIP_SDK/core.sexp" \
+  --std StdAsync "$SHIP_SDK/async.sexp" --std StdSys "$SHIP_SDK/sys.sexp" \
+  --support bootstrap/compiler/kernel "$SHIP_SDK/kernel.sexp" \
+  --support bootstrap/compiler/runtime "$SHIP_SDK/runtime.sexp" \
   "$s"/core/*.sexp \
   "$s/fzy/lua.sexp" "$s/fzy/safe.sexp" "$s/fzy/fzy-api.sexp" "$s/fzy/sorters-api.sexp" "$s/fzy/command-api.sexp" "$s/fzy/events-api.sexp" "$s/fzy/tags-api.sexp" \
   "$s"/picker/*.sexp \

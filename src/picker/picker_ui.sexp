@@ -92,7 +92,7 @@
           (do
             (A.table l 1 0)
             (let prefix (field_string l 1 "prompt_prefix"))
-            (A.push l prefix) (push_value l text) (A.Raw.lua_concat l (A.c 2)) (put l -2 1)
+            (A.push l prefix) (push_value l text) (A.concat l (A.c 2)) (put l -2 1)
             (bool_set l 1 "_writing" true)
             (match (buffer_lines l buf (A.top l))
               ((error :callback) (do (bool_set l 1 "_writing" false) (error :callback)))

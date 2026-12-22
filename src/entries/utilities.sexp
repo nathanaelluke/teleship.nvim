@@ -6,7 +6,7 @@
     (do
       (LuaApi.push l name)
       (em_bind l op loader 0 ctx)
-      (LuaApi.Raw.lua_rawset l (em_c module))))
+      (LuaApi.rawset l (em_c module))))
   (fn eu_open ((l Std.Foreign.C.VoidPtr)) (returns Int)
     (do
       (let loader (em_loader l))

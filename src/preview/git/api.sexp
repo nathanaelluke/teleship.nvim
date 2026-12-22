@@ -117,7 +117,7 @@
                 (LuaApi.push s "\x00")))
             (PV.duplicate s 1)
             (LuaApi.push s "\x00")
-            (LuaApi.Raw.lua_concat s (LuaApi.c (if continuation 4 2)))
+            (LuaApi.concat s (LuaApi.c (if continuation 4 2)))
             (let record (LuaApi.bytes s -1))
             (LuaApi.table s 1 0)
             (GitSource.status s opts maker (LuaApi.top s) record)
@@ -145,7 +145,7 @@
                 ; nil slots, so #results is not a reliable emptiness test.
                 (let (mut found) false)
                 (LuaApi.Raw.lua_pushnil s)
-                (while (&& (Std.Bool.not found) (!= (LuaApi.integer (LuaApi.Raw.lua_next s (LuaApi.c entries))) 0))
+                (while (&& (Std.Bool.not found) (!= (LuaApi.integer (LuaApi.next s (LuaApi.c entries))) 0))
                   (do
                     (if (PreviewSource.is_table s -1) (set found (PreviewSource.bool_option s -1 "valid" true)))
                     (LuaApi.pop s 1)))
@@ -294,9 +294,6 @@
             (_ (do (LuaApi.push s reason) -1)))))))
   (fn ship_cb_git_picker ((raw Int)) (returns Int)
     (LuaApi.finish raw (NativeGitBridge.picker raw)))
-  (fn native_git_install ((s Std.Foreign.C.VoidPtr) (target Int)) (returns Unit)
-    (for (kind ["files" "commits" "bcommits" "range" "branches" "status" "stash"])
-      (PreviewClass.method s target (GitSource.api_name kind) "ship_cb_git_picker" kind)))
   (fn luaopen_telescope_builtin___git ((s Std.Foreign.C.VoidPtr)) (returns Int)
     (do
       ; Public builtin.git_* wrappers load this raw table on demand. Never

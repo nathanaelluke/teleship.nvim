@@ -149,7 +149,7 @@
       (let info (em_top l))
       (let keys (Std.Array.Buf.new))
       (LuaApi.Raw.lua_pushnil l)
-      (while (!= (em_n (LuaApi.Raw.lua_next l (em_c info))) 0)
+      (while (!= (em_n (LuaApi.next l (em_c info))) 0)
         (do
           (let row (em_top l))
           (let name (em_field l row "name"))

@@ -14,11 +14,11 @@
         (if (&& (LuaApi.call l 1 1) (== (LuaApi.type_at l -1) 5))
           (do
             (LuaApi.push l "path")
-            (LuaApi.Raw.lua_rawget l (LuaApi.c -2))
+            (LuaApi.rawget l (LuaApi.c -2))
             (if (== (LuaApi.type_at l -1) 5)
               (do
                 (LuaApi.push l "sep")
-                (LuaApi.Raw.lua_rawget l (LuaApi.c -2))
+                (LuaApi.rawget l (LuaApi.c -2))
                 (let bytes (LuaApi.bytes l -1))
                 (if (== (Std.Bytes.len bytes) 1)
                   (set sep (Std.Byte.to_int (Std.Bytes.at bytes 0))))))))
@@ -34,7 +34,7 @@
           (do
             (set i (+ i 1))
             (LuaApi.Raw.lua_pushinteger l (Std.Option.with_default (Std.String.to_int s) (~default 0)))
-            (LuaApi.Raw.lua_rawseti l (LuaApi.c -2) (LuaApi.c i))))))
+            (LuaApi.rawseti l (LuaApi.c -2) (LuaApi.c i))))))
 
     (fn apply ((l Std.Foreign.C.VoidPtr) (op Int) (sep Int)) (returns Int)
       (do

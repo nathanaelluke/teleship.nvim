@@ -139,7 +139,7 @@
                     (put l highlights (+ 1 (length l highlights)))
                     (A.pop l 1)))
                 (A.get_field l opts "column_padding")
-                (A.Raw.lua_concat l (A.c 3)) (put l lines y)))
+                (A.concat l (A.c 3)) (put l lines y)))
             (_ ())))
         (buffer_lines l buf lines)
         (let ns (ns_clear l buf "telescope-ship-which-key"))

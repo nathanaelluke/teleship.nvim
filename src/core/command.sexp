@@ -1,5 +1,5 @@
 ; :Telescope argument splitting, completion and the picker catalog.
-; Strings cross the worker boundary as hexadecimal byte sequences.
+; Strings are passed as hexadecimal byte sequences.
 (add
   (module TelescopeCommand
     (fn text ((s String)) (returns String) (entry_text s))
@@ -100,29 +100,6 @@
               (Std.Array.Buf.push names (++ label (++ "," (Std.Int.to_string index)))))))
         (Std.Array.sort (Std.Array.Buf.freeze names))))
 
-    ; The text framing limit belongs to the old transport, not the native API.
-    (fn catalog ((choices (Std.Array String))) (returns String)
-      (do
-        (let output (Std.String.join (catalog_rows choices) (~sep ";")))
-        (if (> (Std.String.raw_byte_len output) 1048500)
-          "err\tpicker catalog exceeds worker frame" (++ "ok\t" output))))
-
-    ; Which built-in selectors delegate to Telescope's ordinary edit
-    ; action? Menus that run commands, insert text or open another picker
-    ; must not move the user to a custom file-selection window.
-    (fn edit_policy ((title String)) (returns String)
-      (match title
-        ("Find files" "edit") ("Find Files" "edit") ("Git files" "edit") ("Git Files" "edit") ("Git status" "edit")
-        ("Buffers" "edit") ("Recent files" "edit") ("Oldfiles" "edit") ("Diagnostics" "edit")
-        ("Tags" "edit") ("Current Buffer Tags" "edit")
-        ("Jumplist" "edit") ("Tag stack" "edit") ("Quickfix" "edit") ("Location list" "edit")
-        ("Treesitter Symbols" "jump") ("Live grep" "jump") ("Live Grep" "jump") ("Grep string" "jump")
-        ("Current Buffer Fuzzy" "skip") ("Buffer lines" "skip")
-        ("Marks" "tag") ("Incoming calls" "tag") ("Outgoing calls" "tag")
-        ("lsp_workspace_symbols" "edit") ("lsp_dynamic_workspace_symbols" "edit")
-        (_ (if (Std.String.starts_with title (~prefix "lsp_")) "tag"
-             (if (Std.String.starts_with title (~prefix "Find Word (")) "jump" "skip")))))
-
     ; A timer plan gives the host instructions for idle, busy, and expiry.
     ; t = arm, e = emit now, s = store, q = keep first, f = flush, k = replay.
     (fn timer ((name String) (alternate String)) (returns String)
@@ -131,27 +108,4 @@
         ("throttle_trailing" (if (== alternate "1") "ok\tts:s:f" "ok\tts:-:f"))
         ("debounce_leading" "ok\tte:t:-")
         ("debounce_trailing" (if (== alternate "1") "ok\ttq:t:k" "ok\tts:ts:f"))
-        (_ "err\tunknown timer policy"))))
-
-  (fn command_request ((op String) (fields (Std.Array String))) (returns String)
-    (match op
-      ("args" (if (entry_valid_fields fields)
-        (++ "ok\t" (TelescopeCommand.arguments fields)) "err\tinvalid command argument"))
-      ("complete"
-        (match fields
-          ([line lead (.. choices)]
-            (if (&& (Std.Bytes.is_hex line) (Std.Bytes.is_hex lead))
-              (++ "ok\t" (TelescopeCommand.complete line lead choices))
-              "err\tinvalid completion text"))
-          (_ "err\tmissing completion arguments")))
-      ("navigation"
-        (match fields
-          ([title] (if (Std.Bytes.is_hex title)
-            (++ "ok\t" (TelescopeCommand.edit_policy (entry_text title))) "err\tinvalid picker title"))
-          (_ "err\tinvalid selection window request")))
-      ("catalog" (TelescopeCommand.catalog fields))
-      ("timer"
-        (match fields
-          ([name alt] (TelescopeCommand.timer name alt))
-          (_ "err\tinvalid timer arguments")))
-      (_ "err\tunknown command request"))))
+        (_ "err\tunknown timer policy")))))

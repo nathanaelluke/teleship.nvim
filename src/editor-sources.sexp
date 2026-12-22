@@ -11,13 +11,6 @@
         (let value (PV.num s -1))
         (LuaApi.pop s 1)
         value))
-    (fn current_win ((s Std.Foreign.C.VoidPtr)) (returns Int) (errors (:preview String))
-      (do
-        (PV.api s "nvim_get_current_win")
-        (PV.call s 0 1)
-        (let value (PV.num s -1))
-        (LuaApi.pop s 1)
-        value))
     (fn buffer_name ((s Std.Foreign.C.VoidPtr) (buf Int)) (returns Std.Bytes) (errors (:preview String))
       (do
         (PV.api s "nvim_buf_get_name")
@@ -186,7 +179,7 @@
       (do
         (let (mut cursor) at)
         (LuaApi.Raw.lua_pushnil s)
-        (while (!= (LuaApi.integer (LuaApi.Raw.lua_next s (LuaApi.c source))) 0)
+        (while (!= (LuaApi.integer (LuaApi.next s (LuaApi.c source))) 0)
           (do
             (if (== (LuaApi.type_at s -2) 4)
               (do (PV.duplicate s -1) (PV.put s dest cursor) (set cursor (+ cursor 1))))
@@ -216,7 +209,7 @@
       (if (|| (== (Std.Bytes.len file) 0) (== file current) (Std.Bool.not (in_root file root))) number
         (do
           (LuaApi.Raw.lua_pushlstring s file)
-          (LuaApi.Raw.lua_rawget s (LuaApi.c seen))
+          (LuaApi.rawget s (LuaApi.c seen))
           (let duplicate (!= (LuaApi.type_at s -1) 0))
           (LuaApi.pop s 1)
           (if duplicate number
@@ -232,7 +225,7 @@
                 (do
                   (LuaApi.Raw.lua_pushlstring s file)
                   (LuaApi.boolean s true)
-                  (LuaApi.Raw.lua_rawset s (LuaApi.c seen))
+                  (LuaApi.rawset s (LuaApi.c seen))
                   (LuaApi.Raw.lua_pushlstring s file)
                   (PV.put s out number)
                   (+ number 1))))))))
@@ -328,12 +321,12 @@
                 (let path (Std.Bytes.to_utf8_lossy (ngram_decode encoded_path)))
                 (let preview_cmd (Std.Bytes.to_utf8_lossy (ngram_decode command)))
                 (LuaApi.push s name)
-                (LuaApi.Raw.lua_rawget s (LuaApi.c seen))
+                (LuaApi.rawget s (LuaApi.c seen))
                 (let duplicate (!= (LuaApi.type_at s -1) 0))
                 (LuaApi.pop s 1)
                 (if (Std.Bool.not duplicate)
                   (do
-                    (LuaApi.push s name) (LuaApi.boolean s true) (LuaApi.Raw.lua_rawset s (LuaApi.c seen))
+                    (LuaApi.push s name) (LuaApi.boolean s true) (LuaApi.rawset s (LuaApi.c seen))
                     (LuaApi.table s 0 6)
                     (let entry (LuaApi.top s))
                     (FilePane.put_text s entry "value" (++ name (++ "@" language)))
@@ -458,7 +451,7 @@
         (let list (LuaApi.top s))
         (let (mut width) 0)
         (LuaApi.Raw.lua_pushnil s)
-        (while (!= (LuaApi.integer (LuaApi.Raw.lua_next s (LuaApi.c list))) 0)
+        (while (!= (LuaApi.integer (LuaApi.next s (LuaApi.c list))) 0)
           (do
             (let key (- (LuaApi.top s) 1))
             (let name (LuaApi.text s -1))
@@ -513,7 +506,7 @@
           (let cache (LuaApi.top s))
           (let keys (Std.Array.Buf.new))
           (LuaApi.Raw.lua_pushnil s)
-          (while (!= (LuaApi.integer (LuaApi.Raw.lua_next s (LuaApi.c loaded))) 0)
+          (while (!= (LuaApi.integer (LuaApi.next s (LuaApi.c loaded))) 0)
             (do
               (let item (LuaApi.text s -2))
               ; plenary.reload defaults to a literal prefix match.
@@ -523,12 +516,12 @@
             (do
               (LuaApi.push s key)
               (LuaApi.Raw.lua_pushnil s)
-              (LuaApi.Raw.lua_rawset s (LuaApi.c loaded))
+              (LuaApi.rawset s (LuaApi.c loaded))
               (if (== (LuaApi.type_at s cache) 5)
                 (do
                   (LuaApi.push s key)
                   (LuaApi.Raw.lua_pushnil s)
-                  (LuaApi.Raw.lua_rawset s (LuaApi.c cache))))))
+                  (LuaApi.rawset s (LuaApi.c cache))))))
           (LuaApi.pop s 4)
           (LuaApi.get_field s -10002 "require")
           (LuaApi.push s "telescope.utils")
@@ -565,13 +558,13 @@
       (if (&& (!= name "") (Std.Bool.not (&& skip_builtin (builtin_color name))))
         (do
           (LuaApi.push s name)
-          (LuaApi.Raw.lua_rawget s (LuaApi.c seen))
+          (LuaApi.rawget s (LuaApi.c seen))
           (let duplicate (!= (LuaApi.type_at s -1) 0))
           (LuaApi.pop s 1)
           (if (Std.Bool.not duplicate)
             (do
               (LuaApi.push s name) (LuaApi.boolean s true)
-              (LuaApi.Raw.lua_rawset s (LuaApi.c seen))
+              (LuaApi.rawset s (LuaApi.c seen))
               (LuaApi.push s name) (PV.put s output (+ 1 (PV.length s output))))))))
     (fn colors ((s Std.Foreign.C.VoidPtr) (opts Int)) (returns Int) (errors (:preview String))
       (do

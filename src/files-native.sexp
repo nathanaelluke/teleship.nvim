@@ -84,19 +84,4 @@
       (errors (:file_source String))
       (do
         (let entries (acquire cwd flags term dirs))
-        (Result .count (Std.Array.len entries) .entries entries .order (rank_paths entries prompt limit)))))
-
-  (fn (program) pure_files ((args (Std.Array String))) (returns Std.Exit)
-    (if (< (Std.Array.len args) 2)
-      (do (Std.Console.Service.eprint "usage: pure-files DIRECTORY QUERY [HIDDEN]") (Std.Exit.Failure 2))
-      (do
-        (let cwd (Std.Array.at args 0))
-        (let prompt (Std.Array.at args 1))
-        (let hidden (&& (> (Std.Array.len args) 2) (== (Std.Array.at args 2) "1")))
-        (match (TelescopeNativeFiles.search cwd prompt (if hidden "1000" "0000") "" (Std.Array.empty) 250)
-          (result
-            (do
-              (Std.Console.Service.print (.order result))
-              (for (entry (.entries result)) (Std.Console.Service.print (Std.Bytes.to_hex entry)))
-              Std.Exit.Success))
-          ((error (:file_source msg)) (do (Std.Console.Service.eprint msg) (Std.Exit.Failure 1))))))))
+        (Result .count (Std.Array.len entries) .entries entries .order (rank_paths entries prompt limit))))))

@@ -80,7 +80,7 @@
           (let (mut i) 1)
           (for (at order)
             (do
-              (PV.rawget s source (worker_int at))
+              (PV.rawget s source (decimal at))
               (PV.put s entries i)
               (set i (+ i 1))))
           (PV.duplicate s entries)
@@ -93,7 +93,7 @@
           (set i 1)
           (for (at order)
             (do
-              (PV.rawget s source (worker_int at))
+              (PV.rawget s source (decimal at))
               (let text (visible s (LuaApi.top s)))
               (LuaApi.pop s 1)
               (LuaApi.Raw.lua_pushlstring s text)

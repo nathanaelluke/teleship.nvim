@@ -7,7 +7,9 @@
 ; are the same as calling process_result once per entry.
 ;
 ; Stack: 1 picker, 2 rows, 3 first, 4 last, 5 holes, 6 entry metatable seen
-; last, 7 its stock lookup table (ctx.mt), 8.. page state.
+; last, 7 its stock lookup table (ctx.mt), 8 maker options seen last, 9-14 the
+; field names below, so they are not interned again for every entry, 15.. page
+; state.
 (in NativePicker
   (add
     (type Batch
@@ -15,13 +17,13 @@
         (.ok (mut Bool)) (.cached (mut Bool))
         (.sorter (mut Int)) (.prompt (mut Int)) (.query (mut Int))
         (.items (mut Int)) (.score_op (mut Int)) (.sep (mut Int))
-        (.manager (mut Int)) (.list (mut Int)) (.stats (mut Int)) (.tail (mut Int))
+        (.stock (mut Std.Bits)) (.manager (mut Int)) (.list (mut Int)) (.stats (mut Int)) (.tail (mut Int))
         (.size (mut Int)) (.track (mut Int)) (.worst (mut Std.Float))
         (.drawing (mut Bool)) (.processed (mut Int)) (.filtered (mut Int)) (.kind (mut Int)) (.dirty (mut Bool))))
 
     (fn batch_new () (returns Batch)
       (Batch .ok false .cached false .sorter 0 .prompt 0 .query 0 .items 0 .score_op 0 .sep 47
-        .manager 0 .list 0 .stats 0 .tail 0 .size 0 .track 0 .worst 0.0
+        .stock 0x0 .manager 0 .list 0 .stats 0 .tail 0 .size 0 .track 0 .worst 0.0
         .drawing false .processed 0 .filtered 0 .kind 0 .dirty false))
 
     (fn batch_flush ((l L) (b Batch)) (returns Unit)
@@ -45,7 +47,9 @@
     (fn batch_load ((l L) (token Int) (b Batch)) (returns Unit) (errors :callback)
       (do
         (set_top l 5)
-        (A.Raw.lua_pushnil l) (A.Raw.lua_pushnil l)
+        (A.Raw.lua_pushnil l) (A.Raw.lua_pushnil l) (A.Raw.lua_pushnil l)
+        (for (key ["__index" "valid" "ordinal" "item" "next" "prev"]) (A.push l key))
+        (set (.stock b) (Std.Foreign.C.VoidPtr.to_bits (A.callback l "luaopen_telescope_make_entry")))
         (set (.cached b) false)
         (set (.ok b) false)
         (if (active_query l token)
@@ -123,15 +127,13 @@
           (do (A.pop l 1) true)
           (do
             (let mt (A.top l))
-            (A.push l "__index")
-            (A.Raw.lua_rawget l (A.c mt))
+            (A.known_get l mt 9)
             (let index (A.top l))
-            (let stock (A.callback l "luaopen_telescope_make_entry"))
             (let ok
               (if (|| (!= (A.type_at l index) 6)
-                      (== (Std.Foreign.C.VoidPtr.to_bits stock) 0x0)
+                      (== (.stock b) 0x0)
                       (!= (Std.Foreign.C.VoidPtr.to_bits (A.Raw.lua_tocfunction l (A.c index)))
-                          (Std.Foreign.C.VoidPtr.to_bits stock)))
+                          (.stock b)))
                 false
                 (do
                   (let _ (A.Raw.lua_getupvalue l (A.c index) (A.c 1)))
@@ -139,11 +141,11 @@
                   (let _ (A.Raw.lua_getupvalue l (A.c index) (A.c 3)))
                   (let opts (A.top l))
                   (let plain_opts
-                    (if (|| (== (A.type_at l opts) 0) (is_false l opts)) true
+                    (if (|| (== (A.type_at l opts) 0) (|| (equal l opts 8) (is_false l opts))) true
                       (if (!= (A.type_at l opts) 5) false
                         (do
                           (A.push l "entry_index")
-                          (A.Raw.lua_rawget l (A.c opts))
+                          (A.rawget l (A.c opts))
                           (let present (!= (A.type_at l -1) 0))
                           (let truthy (at_bool l -1))
                           (A.pop l 1)
@@ -153,6 +155,7 @@
                               true))))))
                   (let _ (A.Raw.lua_getupvalue l (A.c index) (A.c 4)))
                   (let ctx (A.top l))
+                  (if plain_opts (do (push_value l opts) (A.Raw.lua_replace l (A.c 8))))
                   (if (Std.Bool.not plain_opts) false
                     (if (== op 3)
                       (if (|| (!= (A.type_at l ctx) 5)
@@ -175,11 +178,11 @@
                           (do
                             ; gen_from_vimgrep reads ordinal from text with only_sort_text.
                             (A.push l "sort_text")
-                            (A.Raw.lua_rawget l (A.c ctx))
+                            (A.rawget l (A.c ctx))
                             (let sorted (at_bool l -1))
                             (A.pop l 1)
                             (A.push l "mt")
-                            (A.Raw.lua_rawget l (A.c ctx))
+                            (A.rawget l (A.c ctx))
                             (if (|| sorted (Std.Bool.not (check_table l -1))) false
                               (do
                                 (A.Raw.lua_replace l (A.c 7))
@@ -193,34 +196,27 @@
             ok))))
 
     ; Push entry.valid or entry.ordinal as the stock __index would. Only for
-    ; batch_plain entries.
-    (fn batch_field ((l L) (b Batch) (entry Int) (key String)) (returns Unit)
+    ; batch_plain entries; key is 10 or 11.
+    (fn batch_field ((l L) (b Batch) (entry Int) (key Int)) (returns Unit)
       (do
-        (A.push l key)
-        (A.Raw.lua_rawget l (A.c entry))
+        (A.known_get l entry key)
         (if (&& (== (A.type_at l -1) 0) (!= (.kind b) 0))
           (do
             (A.pop l 1)
             (match (.kind b)
               (13 (do
-                (A.push l key)
-                (A.Raw.lua_rawget l (A.c 7))
+                (A.known_get l 7 key)
                 (if (Std.Bool.not (at_bool l -1))
                   (do
                     (A.pop l 1)
-                    (if (== key "ordinal")
-                      (A.Raw.lua_rawgeti l (A.c entry) (A.c 1))
+                    (if (== key 11)
+                      (A.rawgeti l (A.c entry) (A.c 1))
                       (A.Raw.lua_pushnil l))))))
               (3 (do
-                (A.push l key)
-                (A.Raw.lua_rawget l (A.c 7))
-                (if (at_bool l -1)
-                  (do
-                    (A.push l key)
-                    (push_value l -2)
-                    (A.Raw.lua_rawset l (A.c entry))))))
-              (4 (if (== key "ordinal")
-                (A.Raw.lua_rawgeti l (A.c entry) (A.c 1))
+                (A.known_get l 7 key)
+                (if (at_bool l -1) (A.known_set l entry key (A.top l)))))
+              (4 (if (== key 11)
+                (A.rawgeti l (A.c entry) (A.c 1))
                 (A.Raw.lua_pushnil l)))
               (_ (A.Raw.lua_pushnil l)))))))
 
@@ -249,9 +245,9 @@
             (set (.size b) size)
             (A.table l 0 3)
             (let node (A.top l))
-            (assign l node "item" incoming)
+            (A.known_set l node 12 incoming)
             (if (check_table l (.tail b))
-              (do (assign l (.tail b) "next" node) (assign l node "prev" (.tail b)))
+              (do (A.known_set l (.tail b) 13 node) (A.known_set l node 14 (.tail b)))
               (assign l (.list b) "head" node))
             (if (&& (> (.track b) 0) (== size (.track b))) (link_track l (.list b) node))
             (push_value l node)
@@ -274,13 +270,13 @@
       (if (Std.Bool.not (check_table l entry)) true
         (if (Std.Bool.not (batch_plain l b entry)) false
           (do
-            (batch_field l b entry "valid")
+            (batch_field l b entry 10)
             (let invalid (is_false l -1))
             (A.pop l 1)
             (if invalid true
               (do
                 (set (.processed b) (+ 1 (.processed b)))
-                (batch_field l b entry "ordinal")
+                (batch_field l b entry 11)
                 (let ordinal (A.top l))
                 (if (Std.Bool.not (at_bool l ordinal)) true
                   (do

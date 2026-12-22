@@ -105,7 +105,7 @@
         (do
           (PV.optional s 1 "_cache")
           (PV.duplicate s key)
-          (LuaApi.Raw.lua_rawget s (LuaApi.c -2))
+          (LuaApi.rawget s (LuaApi.c -2))
           (let buf (PV.num s -1))
           (LuaApi.pop s 2)
           (if (valid_buffer s buf) buf -1))))
@@ -115,7 +115,7 @@
           (PV.optional s 1 "_cache")
           (PV.duplicate s key)
           (LuaApi.Raw.lua_pushinteger s buf)
-          (LuaApi.Raw.lua_rawset s (LuaApi.c -3))
+          (LuaApi.rawset s (LuaApi.c -3))
           (LuaApi.pop s 1))))
     ; Neovim owns the pane; each previewer owns its own buffers. Retain
     ; only the last buffer of the currently attached previewer, never a

@@ -24,7 +24,7 @@
                 (LuaApi.get_field l -10002 "tostring")
                 (push_value l (+ dest 2))
                 (finder_call l 1 1)
-                (LuaApi.Raw.lua_concat l (LuaApi.c 3))
+                (LuaApi.concat l (LuaApi.c 3))
                 (put l dest index)))
               (_ ()))
             (LuaApi.pop l 1)))))

@@ -156,16 +156,8 @@
       (match (Std.String.split (rg_parse raw_event) (~on ":"))
         ([filename row col body]
           (Std.Option.Some (Hit .path (ngram_decode filename) .text (ngram_decode body)
-            .line (worker_int row) .column (worker_int col))))
+            .line (decimal row) .column (decimal col))))
         (_ Std.Option.None)))
-    (fn hits ((stdout Std.Bytes)) (returns (Std.Array Hit))
-      (do
-        (let parsed (Std.Array.Buf.new))
-        (for (raw_event (TelescopeNativeFiles.split_files stdout 10))
-          (match (decode raw_event)
-            ((Std.Option.Some hit) (Std.Array.Buf.push parsed hit))
-            (_ ())))
-        (Std.Array.Buf.freeze parsed)))
     (fn args ((pattern String) (?fixed Bool (= false)) (?hidden Bool (= false)) (?extra (Std.Array String) (= (Std.Array.empty))))
       (returns (Std.Array String))
       (do
@@ -178,25 +170,7 @@
         (Std.Array.Buf.push result pattern)
         (Std.Array.Buf.freeze result)))
     (fn title_word ((needle String)) (returns String)
-      (Std.String.join (Std.String.split needle (~on "\n")) (~sep "\\n")))
-    (fn search ((cwd String) (pattern String) (?fixed Bool (= false)) (?hidden Bool (= false)))
-      (returns (Std.Array Hit))
-      (effects Std.Process.Service Std.Reactor.Service)
-      (errors (:grep_source String))
-      (do
-        (let argv (args pattern ~fixed ~hidden))
-        (let options (Std.Array.Buf.new))
-        (let (mut i) 1)
-        (while (< i (Std.Array.len argv))
-          (do (Std.Array.Buf.push options (Std.Array.at argv i)) (set i (+ i 1))))
-        (match (Std.Process.output (Std.Process.command "rg" (~args (Std.Array.Buf.freeze options)) (~cwd (Std.Option.Some cwd))))
-          (out (match (.status out)
-                 ((Std.Process.ExitStatus.Exited 0) (hits (.stdout out)))
-                 ((Std.Process.ExitStatus.Exited 1) (Std.Array.empty))
-                 (_ (error (:grep_source (Std.Bytes.to_utf8_lossy (.stderr out)))))))
-          ((error (:not_found msg)) (error (:grep_source msg)))
-          ((error (:permission_denied msg)) (error (:grep_source msg)))
-          ((error (:io_error msg)) (error (:grep_source msg))))))))
+      (Std.String.join (Std.String.split needle (~on "\n")) (~sep "\\n")))))
 
 ; Public picker output contracts. A program supplied in vimgrep_arguments
 ; is an argv array, not a command line. JSON output is parsed when the

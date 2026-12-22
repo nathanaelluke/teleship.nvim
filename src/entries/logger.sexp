@@ -31,12 +31,12 @@
       (if (&& (> options 0) (== (em_kind l options) 5))
         (do
           (LuaApi.Raw.lua_pushnil l)
-          (while (!= (em_n (LuaApi.Raw.lua_next l (em_c options))) 0)
+          (while (!= (em_n (LuaApi.next l (em_c options))) 0)
             (do
               (let v (em_top l))
               (em_dup l (- v 1))
               (em_dup l v)
-              (LuaApi.Raw.lua_rawset l (em_c config))
+              (LuaApi.rawset l (em_c config))
               (em_set l (- v 1))))))
       (em_export l config loader "new" 1)
       (let modes (em_field l config "modes"))
@@ -277,7 +277,7 @@
             (let (mut i) 1)
             (while (<= i count)
               (do
-                (if file_only (LuaApi.Raw.lua_rawgeti l (em_c 1) (em_c i)) (em_dup l i))
+                (if file_only (LuaApi.rawgeti l (em_c 1) (em_c i)) (em_dup l i))
                 (em_puti l event i)
                 (set i (+ i 1))))
             (em_vim l "" "in_fast_event")

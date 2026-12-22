@@ -41,14 +41,12 @@
       ; A Ship Bytes parameter contributes the C argument pair (ptr, size_t).
       (fn lua_pushlstring ((l Std.Foreign.C.VoidPtr) (value Std.Bytes))
         (returns Unit) (effects) (errors) (foreign "lua_pushlstring"))
+      (fn lua_pushspan ((l Std.Foreign.C.VoidPtr) (start Std.Foreign.C.ConstVoidPtr) (size Std.Foreign.C.Size))
+        (returns Unit) (effects) (errors) (foreign "lua_pushlstring"))
       (fn lua_pushcclosure ((l Std.Foreign.C.VoidPtr) (fnptr Std.Foreign.C.VoidPtr) (n Std.Foreign.C.Int))
         (returns Unit) (effects) (errors) (foreign "lua_pushcclosure"))
       (fn lua_createtable ((l Std.Foreign.C.VoidPtr) (array Std.Foreign.C.Int) (hash Std.Foreign.C.Int))
         (returns Unit) (effects) (errors) (foreign "lua_createtable"))
-      (fn lua_setfield ((l Std.Foreign.C.VoidPtr) (index Std.Foreign.C.Int) (key Std.Foreign.CStr))
-        (returns Unit) (effects) (errors) (foreign "lua_setfield"))
-      (fn lua_getfield ((l Std.Foreign.C.VoidPtr) (index Std.Foreign.C.Int) (key Std.Foreign.CStr))
-        (returns Unit) (effects) (errors) (foreign "lua_getfield"))
       (fn lua_settable ((l Std.Foreign.C.VoidPtr) (index Std.Foreign.C.Int))
         (returns Unit) (effects) (errors) (foreign "lua_settable"))
       (fn lua_gettable ((l Std.Foreign.C.VoidPtr) (index Std.Foreign.C.Int))
@@ -79,28 +77,17 @@
         (returns Std.Foreign.C.Int) (effects) (errors) (foreign "lua_setmetatable"))
       (fn lua_pcall ((l Std.Foreign.C.VoidPtr) (nargs Std.Foreign.C.Int) (nresults Std.Foreign.C.Int) (errfn Std.Foreign.C.Int))
         (returns Std.Foreign.C.Int) (effects) (errors) (foreign "lua_pcall"))
-      (fn luaL_ref ((l Std.Foreign.C.VoidPtr) (index Std.Foreign.C.Int))
-        (returns Std.Foreign.C.Int) (effects) (errors) (foreign "luaL_ref"))
-      (fn luaL_unref ((l Std.Foreign.C.VoidPtr) (index Std.Foreign.C.Int) (ref Std.Foreign.C.Int))
-        (returns Unit) (effects) (errors) (foreign "luaL_unref"))
       (fn lua_getstack ((l Std.Foreign.C.VoidPtr) (level Std.Foreign.C.Int) (debug Std.Foreign.C.VoidPtr))
         (returns Std.Foreign.C.Int) (effects) (errors) (foreign "lua_getstack"))
       (fn lua_getinfo ((l Std.Foreign.C.VoidPtr) (request Std.Foreign.CStr) (debug Std.Foreign.C.VoidPtr))
         (returns Std.Foreign.C.Int) (effects) (errors) (foreign "lua_getinfo"))
       (fn lua_newuserdata ((l Std.Foreign.C.VoidPtr) (size Std.Foreign.C.Size))
         (returns Std.Foreign.C.VoidPtr) (effects) (errors) (foreign "lua_newuserdata"))
-      (fn lua_pushstring ((l Std.Foreign.C.VoidPtr) (value Std.Foreign.CStr))
-        (returns Unit) (effects) (errors) (foreign "lua_pushstring"))
       (fn lua_error ((l Std.Foreign.C.VoidPtr))
         (returns Std.Foreign.C.Int) (effects) (errors) (foreign "lua_error"))
       ; A Ship String parameter is passed as (ptr, size_t) without a copy.
       (fn lua_pushtext ((l Std.Foreign.C.VoidPtr) (value String))
         (returns Unit) (effects) (errors) (foreign "lua_pushlstring"))
-      ; lua_getfield/lua_setfield spelled with a pushed key (see get_field).
-      (fn lua_getfield_pushed ((l Std.Foreign.C.VoidPtr) (index Std.Foreign.C.Int))
-        (returns Unit) (effects) (errors) (foreign "lua_gettable"))
-      (fn lua_setfield_pushed ((l Std.Foreign.C.VoidPtr) (index Std.Foreign.C.Int))
-        (returns Unit) (effects) (errors) (foreign "lua_settable"))
       (fn lua_pushlightuserdata ((l Std.Foreign.C.VoidPtr) (value Std.Foreign.C.VoidPtr))
         (returns Unit) (effects) (errors) (foreign "lua_pushlightuserdata"))
       (fn lua_touserdata ((l Std.Foreign.C.VoidPtr) (index Std.Foreign.C.Int))
@@ -110,7 +97,10 @@
       (fn dlsym ((handle Std.Foreign.C.VoidPtr) (name Std.Foreign.CStr))
         (returns Std.Foreign.C.VoidPtr) (effects) (errors) (foreign "dlsym")))
 
-    (fn c ((x Int)) (returns Std.Foreign.C.Int) (Std.Foreign.C.Int.from_int x))
+    ; from_int stops the process out of range, and buffer numbers come from users.
+    (fn c ((x Int)) (returns Std.Foreign.C.Int)
+      (Std.Foreign.C.Int.from_int
+        (if (> x 2147483647) 2147483647 (if (< x -2147483648) -2147483648 x))))
     (fn integer ((x Std.Foreign.C.Int)) (returns Int) (Std.Foreign.C.Int.to_int x))
     (fn pointer ((bits Std.Bits)) (returns Std.Foreign.C.VoidPtr) (Std.Foreign.C.VoidPtr.from_bits bits))
     (fn null () (returns Std.Foreign.C.VoidPtr) (pointer 0x0))
@@ -143,15 +133,137 @@
       (Raw.lua_pushboolean l (c (if value 1 0))))
     (fn table ((l Std.Foreign.C.VoidPtr) (array Int) (hash Int)) (returns Unit)
       (Raw.lua_createtable l (c array) (c hash)))
-    ; lua_getfield/lua_setfield without a temporary C string: push the key
-    ; and use the equivalent table operations (same metamethods and errors).
-    (fn get_field ((l Std.Foreign.C.VoidPtr) (index Int) (key String)) (returns Unit)
-      (do (Raw.lua_pushtext l key) (Raw.lua_getfield_pushed l (c (below index)))))
-    (fn set_field ((l Std.Foreign.C.VoidPtr) (index Int) (key String)) (returns Unit)
+    ; The functions below stand in for every Lua API call that can raise or
+    ; that LuaJIT leaves unchecked. A metatable may run arbitrary user code, so
+    ; that part runs under lua_pcall. An error then leaves through `raise`,
+    ; which unwinds the collector's frames too (see tools/link.py). The build
+    ; rejects direct calls to the raw versions (see tools/audit_ir.py).
+    (fn raise ((l Std.Foreign.C.VoidPtr)) (returns Unit)
+      (do (let _ (Raw.lua_error l)) ()))
+    (fn kind_name ((l Std.Foreign.C.VoidPtr) (index Int)) (returns String)
+      (match (type_at l index)
+        (1 "boolean") (3 "number") (4 "string") (5 "table") (6 "function")
+        ((or 2 7) "userdata") (8 "thread") (10 "cdata") (_ "nil")))
+    (fn raise_kind ((l Std.Foreign.C.VoidPtr) (action String) (index Int)) (returns Unit)
+      (do (push l (++ "attempt to " (++ action (++ " a " (++ (kind_name l index) " value"))))) (raise l)))
+    (fn absolute ((l Std.Foreign.C.VoidPtr) (index Int)) (returns Int)
+      (if (&& (< index 0) (> index -10000)) (+ (+ (top l) 1) index) index))
+    (fn push_guard ((l Std.Foreign.C.VoidPtr) (label String)) (returns Unit)
+      (Raw.lua_pushcclosure l (callback l label) (c 0)))
+    (fn protect ((l Std.Foreign.C.VoidPtr) (nargs Int) (nresults Int)) (returns Unit)
+      (if (Std.Bool.not (call l nargs nresults)) (raise l)))
+    (fn has_metatable ((l Std.Foreign.C.VoidPtr) (index Std.Foreign.C.Int)) (returns Bool)
+      (if (== (integer (Raw.lua_getmetatable l index)) 0) false (do (pop l 1) true)))
+    ; Replaces the key on top of the stack with its value.
+    (fn gettable ((l Std.Foreign.C.VoidPtr) (index Std.Foreign.C.Int)) (returns Unit)
       (do
-        (Raw.lua_pushtext l key)
-        (Raw.lua_insert l (c -2))
-        (Raw.lua_setfield_pushed l (c (below index)))))
+        (let at (integer index))
+        (let table (== (type_at l at) 5))
+        (if (&& table (Std.Bool.not (has_metatable l index)))
+          (Raw.lua_rawget l index)
+          (do
+            (if table
+              (do (Raw.lua_pushvalue l (c -1)) (Raw.lua_rawget l (c (below at))))
+              (Raw.lua_pushnil l))
+            (if (!= (type_at l -1) 0)
+              (Raw.lua_replace l (c -2))
+              (do
+                (pop l 1)
+                (let key (top l))
+                (let slot (absolute l at))
+                (push_guard l "ship_cb_safe_index")
+                (Raw.lua_pushvalue l (c slot))
+                (Raw.lua_pushvalue l (c key))
+                (protect l 2 1)
+                (Raw.lua_replace l (c key))))))))
+    (fn get_field ((l Std.Foreign.C.VoidPtr) (index Int) (key String)) (returns Unit)
+      (do (Raw.lua_pushtext l key) (gettable l (c (below index)))))
+    (fn has_newindex ((l Std.Foreign.C.VoidPtr) (index Std.Foreign.C.Int)) (returns Bool)
+      (if (== (integer (Raw.lua_getmetatable l index)) 0) false
+        (do
+          (Raw.lua_pushtext l "__newindex")
+          (Raw.lua_rawget l (c -2))
+          (let found (!= (type_at l -1) 0))
+          (pop l 2)
+          found)))
+    ; Consumes the value on top of the stack, like lua_setfield.
+    (fn set_field ((l Std.Foreign.C.VoidPtr) (index Int) (key String)) (returns Unit)
+      (if (&& (== (type_at l index) 5) (Std.Bool.not (has_newindex l (c index))))
+        (do
+          (Raw.lua_pushtext l key)
+          (Raw.lua_insert l (c -2))
+          (Raw.lua_rawset l (c (below index))))
+        (do
+          (let value (top l))
+          (let slot (absolute l index))
+          (push_guard l "ship_cb_safe_index")
+          (Raw.lua_pushvalue l (c slot))
+          (Raw.lua_pushtext l key)
+          (Raw.lua_pushvalue l (c value))
+          (protect l 3 0)
+          (pop l 1))))
+    (fn need_table ((l Std.Foreign.C.VoidPtr) (index Std.Foreign.C.Int)) (returns Unit)
+      (if (!= (integer (Raw.lua_type l index)) 5) (raise_kind l "index" (integer index))))
+    (fn rawget ((l Std.Foreign.C.VoidPtr) (index Std.Foreign.C.Int)) (returns Unit)
+      (do (need_table l index) (Raw.lua_rawget l index)))
+    (fn rawgeti ((l Std.Foreign.C.VoidPtr) (index Std.Foreign.C.Int) (key Std.Foreign.C.Int)) (returns Unit)
+      (do (need_table l index) (Raw.lua_rawgeti l index key)))
+    (fn rawseti ((l Std.Foreign.C.VoidPtr) (index Std.Foreign.C.Int) (key Std.Foreign.C.Int)) (returns Unit)
+      (do (need_table l index) (Raw.lua_rawseti l index key)))
+    (fn rawset ((l Std.Foreign.C.VoidPtr) (index Std.Foreign.C.Int)) (returns Unit)
+      (do
+        (need_table l index)
+        (let kind (type_at l -2))
+        (if (!= kind 4)
+          (do
+            (if (<= kind 0) (do (push l "table index is nil") (raise l)))
+            (if (&& (== kind 3) (Std.Float.is_nan (Raw.lua_tonumber l (c -2))))
+              (do (push l "table index is NaN") (raise l)))))
+        (Raw.lua_rawset l index)))
+    ; Unchecked raw access for the picker's batch loop, which has already
+    ; verified the table. Only batch_* may call these (see tools/audit_ir.py).
+    (fn known_get ((l Std.Foreign.C.VoidPtr) (table Int) (key Int)) (returns Unit)
+      (do (Raw.lua_pushvalue l (c key)) (Raw.lua_rawget l (c table))))
+    (fn known_set ((l Std.Foreign.C.VoidPtr) (table Int) (key Int) (value Int)) (returns Unit)
+      (do (Raw.lua_pushvalue l (c key)) (Raw.lua_pushvalue l (c value)) (Raw.lua_rawset l (c table))))
+    ; lua_next raises when a callback removed the current key from the table.
+    (fn next ((l Std.Foreign.C.VoidPtr) (index Std.Foreign.C.Int)) (returns Std.Foreign.C.Int)
+      (do
+        (need_table l index)
+        (let at (integer index))
+        (let (mut known) (<= (type_at l -1) 0))
+        (if (Std.Bool.not known)
+          (do
+            (Raw.lua_pushvalue l (c -1))
+            (Raw.lua_rawget l (c (below at)))
+            (set known (!= (type_at l -1) 0))
+            (pop l 1)))
+        (if known (Raw.lua_next l index)
+          (do
+            (let key (top l))
+            (let slot (absolute l at))
+            (push_guard l "ship_cb_safe_next")
+            (Raw.lua_pushvalue l (c slot))
+            (Raw.lua_pushvalue l (c key))
+            (protect l 2 -1)
+            (let more (> (top l) key))
+            (Raw.lua_remove l (c key))
+            (c (if more 1 0))))))
+    (fn concat ((l Std.Foreign.C.VoidPtr) (count Std.Foreign.C.Int)) (returns Unit)
+      (do
+        (let n (integer count))
+        (let (mut plain) true)
+        (let (mut i) 1)
+        (while (<= i n)
+          (do
+            (let kind (type_at l (- 0 i)))
+            (if (&& (!= kind 4) (!= kind 3)) (set plain false))
+            (set i (+ i 1))))
+        (if plain (Raw.lua_concat l count)
+          (do
+            (push_guard l "ship_cb_safe_concat")
+            (Raw.lua_insert l (c (- -1 n)))
+            (protect l n 1)))))
     (fn call ((l Std.Foreign.C.VoidPtr) (nargs Int) (nresults Int)) (returns Bool)
       (== (integer (Raw.lua_pcall l (c nargs) (c nresults) (c 0))) 0))
 
@@ -171,6 +283,12 @@
               (let data (Std.Bytes.Buf.take out))
               (Raw.bcopy_fill src data)
               data)))))
+    ; The address of the string at `index`. Keep it on the stack while in use.
+    (fn address ((l Std.Foreign.C.VoidPtr) (index Int)) (returns Int)
+      (Std.Bits.to_int (Std.Foreign.C.ConstVoidPtr.to_bits (Raw.lua_tolstring l (c index) (null)))))
+    (fn push_span ((l Std.Foreign.C.VoidPtr) (start Int) (size Int)) (returns Unit)
+      (Raw.lua_pushspan l (Std.Foreign.C.ConstVoidPtr.from_bits (Std.Bits.of_int start))
+        (Std.Foreign.C.Size.from_int size)))
     ; Copies the string at `index` from byte `offset` on.
     (fn bytes_from ((l Std.Foreign.C.VoidPtr) (index Int) (offset Int)) (returns Std.Bytes)
       (if (|| (!= (type_at l index) 4) (< offset 0)) (Std.String.to_bytes "")
@@ -189,10 +307,8 @@
     (fn text ((l Std.Foreign.C.VoidPtr) (index Int)) (returns String)
       (match (Std.Bytes.to_utf8 (bytes l index))
         ((Std.Option.Some s) s) (_ "")))
-    ; A Lua error unwinds with longjmp. Call this ONLY from a rootless
-    ; Int-only trampoline after its allocating dispatch function returned.
-    ; See error_probe.sexp: the foreign declaration is resolved by an alias
-    ; to the same-module Ship function, without any C or LLVM function body.
+    ; Turn a negative count from a dispatch function into a Lua error. The
+    ; error value is on top of the stack.
     (fn finish ((raw Int) (count Int)) (returns Int)
       (if (< count 0)
         (integer (Raw.lua_error (pointer (Std.Bits.of_int raw))))

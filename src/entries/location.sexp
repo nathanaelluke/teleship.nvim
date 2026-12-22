@@ -88,7 +88,7 @@
           (let (mut i) 1)
           (for (name ["ERROR" "WARN" "INFO" "HINT"])
             (do
-              (if (== (em_kind l icons) 5) (LuaApi.Raw.lua_rawgeti l (em_c icons) (em_c i)) (LuaApi.Raw.lua_pushnil l))
+              (if (== (em_kind l icons) 5) (LuaApi.rawgeti l (em_c icons) (em_c i)) (LuaApi.Raw.lua_pushnil l))
               (if (em_truth l -1) (em_store_top l signs name)
                 (do
                   (em_set l icons)
@@ -282,10 +282,8 @@
              (em_hex_field l -10006 "current_file")) true))
       (if visible
         (do
-          (em_fields l fields 2 ["tag" "filename" "path" "scode" "pattern" "direction" "source_lnum"])
-          (em_number l fields "col" (em_number_field l 2 "col" 1))
-          (em_number l fields "lnum" (em_number_field l 2 "lnum" 1))
-          (if (em_flag l -10006 "show_kind" true) (em_move l fields "kind" 2 "kind"))
+          (if (Std.Bool.not (em_flag l -10006 "show_kind" true))
+            (do (LuaApi.push l "kind") (LuaApi.Raw.lua_pushnil l) (LuaApi.rawset l (em_c fields))))
           ; The decoded record's fields are Lua strings; join them in place.
           (LuaApi.push l "ordinal")
           (if (em_flag l -10005 "only_sort_tags" false)
@@ -294,8 +292,8 @@
               (em_get l 2 "filename")
               (LuaApi.push l ": ")
               (em_get l 2 "tag")
-              (LuaApi.Raw.lua_concat l (em_c 3))))
-          (LuaApi.Raw.lua_rawset l (em_c fields))))
+              (LuaApi.concat l (em_c 3))))
+          (LuaApi.rawset l (em_c fields))))
       visible))
   (fn em_tag_row ((l Std.Foreign.C.VoidPtr) (fields Int)) (returns Bool)
     (do

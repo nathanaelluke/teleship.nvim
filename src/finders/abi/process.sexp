@@ -14,6 +14,7 @@
     ; throughput, but Neovim runs newly scheduled events in the same pass, so
     ; a long chain would starve typed keys. After about 16 ms of chaining,
     ; continue through a 0 ms timer instead, which returns to input first.
+    ; The first pass stops after about 4 ms, so the first rows show up early.
     ; Returns true when the caller must also push the 0 delay.
     (fn finder_continuation ((l Std.Foreign.C.VoidPtr) (s Int)) (returns Bool)
       (errors :finder_callback)
@@ -27,11 +28,11 @@
         (let start (int_field l s "_slice_start"))
         (if (|| (<= start 0) (< (- now start) 16))
           (do
-            (if (<= start 0) (set_number l s "_slice_start" now))
+            (if (<= start 0) (set_number l s "_slice_start" (if (== start 0) (- now 12) now)))
             (finder_vim l "schedule")
             false)
           (do
-            (set_number l s "_slice_start" 0)
+            (set_number l s "_slice_start" -1)
             (finder_vim l "defer_fn")
             true))))
 
@@ -391,4 +392,4 @@
               (let remaining (.matched scanner))
               (set_number l s "prefix" remaining)
               (Std.Bytes.Buf.truncate (.line scanner) (- (Std.Bytes.Buf.len (.line scanner)) remaining))
-              (finder_push_part l s (Std.Bytes.Buf.take (.line scanner))))))))))
+              (finder_push_part l s (Std.Bytes.Buf.freeze (.line scanner))))))))))

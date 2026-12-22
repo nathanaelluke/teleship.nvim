@@ -40,14 +40,4 @@
                     (set left current)
                     (set j (+ j 1))))
                 (set i (+ i 1))))
-            (Std.Array.Buf.at row n))))))
-  (fn (program) main ((args (Std.Array String))) (returns Std.Exit)
-    (effects Std.Console.Service)
-    (match args
-      ([a b]
-        (do
-          (Std.Console.Service.print (Std.Int.to_string (distance a b)))
-          Std.Exit.Success))
-      (_ (do
-        (Std.Console.Service.eprint "usage: telescope-ship-distance HEX HEX")
-        (Std.Exit.Failure 2))))))
+            (Std.Array.Buf.at row n)))))))

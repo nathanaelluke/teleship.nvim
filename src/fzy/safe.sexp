@@ -8,9 +8,17 @@
       (if (== (LuaApi.top l) 3)
         (do (LuaApi.Raw.lua_settable l one) 0)
         (do (LuaApi.Raw.lua_gettable l one) 1))))
+  (fn ship_cb_safe_next ((address Int)) (returns Int)
+    (do
+      (let l (LuaApi.pointer (Std.Bits.of_int address)))
+      (if (== (LuaApi.integer (LuaApi.Raw.lua_next l (Std.Foreign.C.Int.from_bits 0x1))) 0) 0 2)))
+  (fn ship_cb_safe_concat ((address Int)) (returns Int)
+    (do
+      (let l (LuaApi.pointer (Std.Bits.of_int address)))
+      (LuaApi.Raw.lua_concat l (LuaApi.Raw.lua_gettop l))
+      1))
   (module LuaSafe
-    (fn absolute ((l Std.Foreign.C.VoidPtr) (index Int)) (returns Int)
-      (if (&& (< index 0) (> index -10000)) (+ (+ (LuaApi.top l) 1) index) index))
+    (fn absolute ((l Std.Foreign.C.VoidPtr) (index Int)) (returns Int) (LuaApi.absolute l index))
     (fn invoke ((l Std.Foreign.C.VoidPtr) (args Int) (results Int)) (returns Unit) (errors :callback)
       (if (Std.Bool.not (LuaApi.call l args results)) (error :callback)))
     (fn bad ((l Std.Foreign.C.VoidPtr) (message String)) (returns Unit) (errors :callback)
@@ -21,14 +29,14 @@
     ; This helper consumes the value at the top, just like lua_setfield.
     (fn set_field ((l Std.Foreign.C.VoidPtr) (index Int) (key String)) (returns Unit) (errors :callback)
       (do
-        (let slot (absolute l index))
+        (let slot (LuaApi.absolute l index))
         (let value (LuaApi.top l))
         (if (!= (LuaApi.type_at l slot) 5) (bad l "expected a table for field assignment"))
         (let (mut guarded) false)
         (if (!= (LuaApi.integer (LuaApi.Raw.lua_getmetatable l (LuaApi.c slot))) 0)
           (do
             (LuaApi.push l "__newindex")
-            (LuaApi.Raw.lua_rawget l (LuaApi.c -2))
+            (LuaApi.rawget l (LuaApi.c -2))
             (set guarded (> (LuaApi.type_at l -1) 0))
             (LuaApi.pop l 2)))
         (if guarded
@@ -41,12 +49,12 @@
           (do
             (LuaApi.push l key)
             (copy l value)
-            (LuaApi.Raw.lua_rawset l (LuaApi.c slot))))
+            (LuaApi.rawset l (LuaApi.c slot))))
         (LuaApi.pop l 1)))
     (fn assign ((l Std.Foreign.C.VoidPtr) (index Int) (key String) (value Int))
       (returns Unit) (errors :callback)
       (do
-        (let slot (absolute l index))
+        (let slot (LuaApi.absolute l index))
         (copy l value)
         (set_field l slot key)))
     ; One closure per VM, kept in the registry instead of a fresh closure per
@@ -54,7 +62,7 @@
     (fn push_safe_index ((l Std.Foreign.C.VoidPtr)) (returns Unit) (errors :callback)
       (do
         (LuaApi.push l "telescope.ship_safe_index")
-        (LuaApi.Raw.lua_rawget l (LuaApi.c -10000))
+        (LuaApi.rawget l (LuaApi.c -10000))
         (if (!= (LuaApi.type_at l -1) 6)
           (do
             (LuaApi.pop l 1)
@@ -64,7 +72,7 @@
             (LuaApi.Raw.lua_pushcclosure l lookup (LuaApi.c 0))
             (LuaApi.push l "telescope.ship_safe_index")
             (copy l -2)
-            (LuaApi.Raw.lua_rawset l (LuaApi.c -10000))))))
+            (LuaApi.rawset l (LuaApi.c -10000))))))
     ; The stock gen_from_file __index (make_entry op 13, em_file_index) only
     ; does raw reads unless opts.entry_index is set or the key is "path".
     ; Resolve those raw cases here; any other case returns false with the
@@ -90,7 +98,7 @@
                 (if (!= opts_kind 5) false
                   (do
                     (LuaApi.push l "entry_index")
-                    (LuaApi.Raw.lua_rawget l (LuaApi.c opts))
+                    (LuaApi.rawget l (LuaApi.c opts))
                     (let raw_kind (LuaApi.type_at l -1))
                     (let falsy (== (LuaApi.integer (LuaApi.Raw.lua_toboolean l (LuaApi.c -1))) 0))
                     (LuaApi.pop l 1)
@@ -104,18 +112,18 @@
               (do (LuaApi.Raw.lua_settop l (LuaApi.c base)) false)
               (do
                 (LuaApi.push l "mt")
-                (LuaApi.Raw.lua_rawget l (LuaApi.c ctx))
+                (LuaApi.rawget l (LuaApi.c ctx))
                 (let mt (LuaApi.top l))
                 (if (!= (LuaApi.type_at l mt) 5)
                   (do (LuaApi.Raw.lua_settop l (LuaApi.c base)) false)
                   (do
                     (LuaApi.push l key)
-                    (LuaApi.Raw.lua_rawget l (LuaApi.c mt))
+                    (LuaApi.rawget l (LuaApi.c mt))
                     (if (== (LuaApi.integer (LuaApi.Raw.lua_toboolean l (LuaApi.c -1))) 0)
                       (do
                         (LuaApi.pop l 1)
                         (if (|| (== key "ordinal") (== key "value") (== key "filename"))
-                          (LuaApi.Raw.lua_rawgeti l (LuaApi.c cur) (LuaApi.c 1))
+                          (LuaApi.rawgeti l (LuaApi.c cur) (LuaApi.c 1))
                           (LuaApi.Raw.lua_pushnil l))))
                     true))))))))
     ; Plain-table __index chains are walked with raw reads, exactly as the
@@ -126,13 +134,13 @@
     (fn get_field_pure ((l Std.Foreign.C.VoidPtr) (index Int) (key String)) (returns Bool) (errors :callback)
       (do
         (let (mut pure) true)
-        (let slot (absolute l index))
+        (let slot (LuaApi.absolute l index))
         (if (== (LuaApi.type_at l slot) 5)
           (do
             (LuaApi.push l key)
             (let k (LuaApi.top l))
             (copy l k)
-            (LuaApi.Raw.lua_rawget l (LuaApi.c slot))
+            (LuaApi.rawget l (LuaApi.c slot))
             (if (== (LuaApi.type_at l -1) 0)
               (do
                 (LuaApi.pop l 1)
@@ -144,13 +152,13 @@
                     (do (LuaApi.Raw.lua_pushnil l) (set done true))
                     (do
                       (LuaApi.push l "__index")
-                      (LuaApi.Raw.lua_rawget l (LuaApi.c -2))
+                      (LuaApi.rawget l (LuaApi.c -2))
                       (let kind (LuaApi.type_at l -1))
                       (if (== kind 0) (set done true)
                         (if (&& (== kind 5) (< depth 100))
                           (do
                             (copy l k)
-                            (LuaApi.Raw.lua_rawget l (LuaApi.c -2))
+                            (LuaApi.rawget l (LuaApi.c -2))
                             (if (!= (LuaApi.type_at l -1) 0) (set done true)
                               (do
                                 (LuaApi.pop l 1)
@@ -174,8 +182,6 @@
         pure))
     (fn result ((l Std.Foreign.C.VoidPtr) (slot Int) (key String)) (returns Int) (errors :callback)
       (do (get_field l slot key) (LuaApi.top l)))
-    (fn push_default ((l Std.Foreign.C.VoidPtr) (index Int) (fallback String)) (returns Unit)
-      (if (> (LuaApi.type_at l index) 0) (copy l index) (LuaApi.push l fallback)))
     (fn module_table ((l Std.Foreign.C.VoidPtr) (name String)) (returns Int) (errors :callback)
       (do
         (LuaApi.get_field l -10002 "require")

@@ -29,8 +29,6 @@
     ; one non-space byte. A bare short kind is not shown. The source line
     ; hint is our own and only steers the jump.
     (fn space ((c Int)) (returns Bool) (|| (== c 32) (&& (>= c 9) (<= c 13))))
-    ; Keep the native picker on raw bytes. Only the line-oriented worker
-    ; protocol needs the hexadecimal representation.
     (type Tag (record (.name (mut Std.Bytes)) (.file (mut Std.Bytes))
       (.line (mut String)) (.kind (mut Std.Bytes)) (.hint (mut String))
       (.direction (mut String)) (.body (mut Std.Bytes)) (.skip (mut Int))))
@@ -164,19 +162,6 @@
             (~sep ":")))
           (status status))))
 
-    (fn parse_lines ((lines (Std.Array String)) (universal Bool)) (returns String)
-      (do
-        (let result (Std.String.Buf.new))
-        (let (mut escaped) universal)
-        (for (line lines)
-          (do
-            (let record (parse_line (entry_bytes line) escaped))
-            (if (== record "u") (set escaped true))
-            (if (== record "e") (set escaped false))
-            (if (Std.Bool.not (Std.String.Buf.is_empty result)) (Std.String.Buf.push_str result ","))
-            (Std.String.Buf.push_str result record)))
-        (Std.String.Buf.freeze result)))
-
     (fn hex ((s String)) (returns String) (Std.Bytes.to_hex (Std.String.to_bytes s)))
 
     ; Decode the ctags escape layer, then quote for a literal, case-sensitive
@@ -230,91 +215,4 @@
                     (Std.String.Buf.push_int out i)
                     (Std.String.Buf.push_str out ":")
                     (Std.String.Buf.push_str out (hex kind))))))))
-        (Std.String.Buf.freeze out)))
-
-    ; For JSON files exceeding one frame, identify a complete sequence of
-    ; elements at a top-level comma. Ignore commas in nested arrays and quoted
-    ; strings; the JSON reader still validates every emitted chunk.
-    (fn boundary ((source Std.Bytes)) (returns Int)
-      (do
-        (let (mut i) 0)
-        (let (mut end) 0)
-        (let (mut depth) 0)
-        (let (mut quoted) false)
-        (while (< i (Std.Bytes.len source))
-          (do
-            (let c (entry_chr source i))
-            (if quoted
-              (match c
-                (92 (set i (+ i 1)))
-                (34 (set quoted false))
-                (_ ()))
-              (match c
-                (34 (set quoted true))
-                (91 (set depth (+ depth 1)))
-                (123 (set depth (+ depth 1)))
-                (93 (set depth (- depth 1)))
-                (125 (set depth (- depth 1)))
-                (44 (if (== depth 0) (set end (+ i 1))))
-                (_ ())))
-            (set i (+ i 1))))
-        end))
-
-    ; A symbol source is a JSON array of [glyph, description, ...] pairs.
-    ; Extra attributes are allowed. A malformed source rejects the whole file.
-    (fn symbols ((source Std.Bytes)) (returns String)
-      (match (Std.Json.parse_bytes source)
-        ((error (:wire.decode _)) "err\tinvalid symbol JSON")
-        ((Std.Wire.Value.Array values)
-          (do
-            (let out (Std.String.Buf.new))
-            (let (mut valid) true)
-            (for (value values)
-              (match value
-                ((Std.Wire.Value.Array [(Std.Wire.Value.String glyph) (Std.Wire.Value.String text) (.. _)])
-                  (do
-                    (if (Std.Bool.not (Std.String.Buf.is_empty out)) (Std.String.Buf.push_str out ","))
-                    (Std.String.Buf.push_str out (hex glyph))
-                    (Std.String.Buf.push_str out ":")
-                    (Std.String.Buf.push_str out (hex text))))
-                (_ (set valid false))))
-            (if valid (++ "ok\t" (Std.String.Buf.freeze out)) "err\tinvalid symbol pair")))
-        (_ "err\texpected symbol array"))))
-
-
-  (fn tags_request ((op String) (fields (Std.Array String))) (returns String)
-    (match op
-      ("parse"
-        (if (entry_valid_fields fields)
-          (++ "ok\t" (TelescopeTags.parse_lines fields false))
-          "err\tinvalid ctags record"))
-      ("parse-u"
-        (if (entry_valid_fields fields)
-          (++ "ok\t" (TelescopeTags.parse_lines fields true))
-          "err\tinvalid ctags record"))
-      ("search"
-        (match fields
-          ([raw] (if (Std.Bytes.is_hex raw)
-            (++ "ok\t" (TelescopeTags.search (entry_bytes raw)))
-            "err\tinvalid search bytes"))
-          (_ "err\tinvalid search arguments")))
-      ("definitions"
-        (match fields
-          ([mode filter (.. labels)]
-            (if (&& (|| (== mode "all") (== mode "include") (== mode "exclude"))
-                    (entry_valid_fields labels))
-              (++ "ok\t" (TelescopeTags.definitions mode filter labels))
-              "err\tinvalid definition labels"))
-          (_ "err\tinvalid definition arguments")))
-      ("boundary"
-        (match fields
-          ([raw] (if (Std.Bytes.is_hex raw)
-            (++ "ok\t" (Std.Int.to_string (TelescopeTags.boundary (entry_bytes raw))))
-            "err\tinvalid symbol chunk"))
-          (_ "err\tinvalid symbol boundary arguments")))
-      ("symbols"
-        (match fields
-          ([raw] (if (Std.Bytes.is_hex raw) (TelescopeTags.symbols (entry_bytes raw))
-            "err\tinvalid symbol bytes"))
-          (_ "err\tinvalid symbol arguments")))
-      (_ "err\tunknown tags operation"))))
+        (Std.String.Buf.freeze out)))))

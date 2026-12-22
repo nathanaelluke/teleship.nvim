@@ -59,12 +59,6 @@
               (do (let (tuple key v) item) (put_string buf key) (write buf v)))))))
     (fn encode ((value Value)) (returns Std.Bytes)
       (do (let buf (Std.Bytes.Buf.new)) (write buf value) (Std.Bytes.Buf.take buf)))
-    (fn notify ((method String) (args (Std.Array Value))) (returns Std.Bytes)
-      (encode (Value.Arr [(Value.Num 2) (Value.Str method) (Value.Arr args)])))
-    (fn request ((id Int) (method String) (args (Std.Array Value))) (returns Std.Bytes)
-      (encode (Value.Arr [(Value.Num 0) (Value.Num id) (Value.Str method) (Value.Arr args)])))
-    (fn reply ((id Int) (err Value) (result Value)) (returns Std.Bytes)
-      (encode (Value.Arr [(Value.Num 1) (Value.Num id) err result])))
 
     (fn advance ((reader Reader) (size Int)) (returns Int) (errors (:need String))
       (do
@@ -96,12 +90,6 @@
       (do
         (let tag (signed (octet reader)))
         (Value.Ext tag (blob reader size))))
-    (fn text ((v Value)) (returns String)
-      (match v
-        ((Value.Str s) s)
-        ((Value.Raw b) (Std.Bytes.to_utf8_lossy b))
-        ((Value.Bin b) (Std.Bytes.to_utf8_lossy b))
-        (_ "")))
     (fn read ((reader Reader) (depth Int)) (returns Value) (errors (:need String) (:invalid String))
       (do
         (if (> depth 64) (error (:invalid "message nesting too deep")))

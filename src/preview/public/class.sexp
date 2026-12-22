@@ -175,17 +175,17 @@
             (if (PreviewSource.is_table s global)
               (do
                 (LuaApi.Raw.lua_pushnil s)
-                (while (!= (LuaApi.integer (LuaApi.Raw.lua_next s (LuaApi.c global))) 0)
+                (while (!= (LuaApi.integer (LuaApi.next s (LuaApi.c global))) 0)
                   (do
                     (let value (LuaApi.top s))
                     (let key (- value 1))
                     (PV.duplicate s key)
-                    (LuaApi.Raw.lua_rawget s (LuaApi.c target))
+                    (LuaApi.rawget s (LuaApi.c target))
                     (if (== (LuaApi.type_at s -1) 0)
                       (do
                         (PV.duplicate s key)
                         (PV.duplicate s value)
-                        (LuaApi.Raw.lua_rawset s (LuaApi.c target))))
+                        (LuaApi.rawset s (LuaApi.c target))))
                     (LuaApi.pop s 2)))))))
         (PV.resize s base)
         enabled))

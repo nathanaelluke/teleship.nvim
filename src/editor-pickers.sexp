@@ -13,7 +13,7 @@
       (do
         (let (mut cursor) start)
         (LuaApi.Raw.lua_pushnil s)
-        (while (!= (LuaApi.integer (LuaApi.Raw.lua_next s (LuaApi.c provider))) 0)
+        (while (!= (LuaApi.integer (LuaApi.next s (LuaApi.c provider))) 0)
           (do
             (if (&& (== (LuaApi.type_at s -1) 6) (== (LuaApi.type_at s -2) 4))
               (do
@@ -44,7 +44,7 @@
             (if (== (LuaApi.type_at s extensions) 5)
               (do
                 (LuaApi.Raw.lua_pushnil s)
-                (while (!= (LuaApi.integer (LuaApi.Raw.lua_next s (LuaApi.c extensions))) 0)
+                (while (!= (LuaApi.integer (LuaApi.next s (LuaApi.c extensions))) 0)
                   (do
                     (if (&& (== (LuaApi.type_at s -2) 4) (== (LuaApi.type_at s -1) 5))
                       (set count (append_catalog s (LuaApi.top s) output (++ (LuaApi.text s -2) " ") count)))
@@ -293,7 +293,7 @@
           (set digits (+ digits 1)))
         (let major
           (if (&& (> digits 0) (== (entry_chr release digits) 46))
-            (worker_int (Std.Bytes.to_utf8_lossy (Std.Clone.clone (Std.Bytes.Slice.raw_take (Std.Bytes.raw_slice release) digits))))
+            (decimal (Std.Bytes.to_utf8_lossy (Std.Clone.clone (Std.Bytes.Slice.raw_take (Std.Bytes.raw_slice release) digits))))
             0))
         (LuaApi.table s 2 0)
         (LuaApi.push s "apropos") (PV.put s -2 1)

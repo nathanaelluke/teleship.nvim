@@ -67,7 +67,7 @@
       (do
         (A.push s key)
         (PV.duplicate s -2)
-        (A.Raw.lua_rawset s (A.c at))
+        (A.rawset s (A.c at))
         (A.pop s 1)))
     (fn unset ((s L) (at Int) (key String)) (returns Unit)
       (do (A.Raw.lua_pushnil s) (assign s at key)))
@@ -444,7 +444,7 @@
       (LuaApi.table s 0 7)
       (for (name (TelescopeStrategies.names))
         (do (TelescopeScreenABI.raw_field s module_at name) (LuaApi.set_field s -2 name)))
-      (LuaApi.Raw.lua_rawset s (LuaApi.c -10000))
+      (LuaApi.rawset s (LuaApi.c -10000))
       (TelescopeStrategies.bind s module_at "_format" "format")
       (TelescopeStrategies.bind s module_at "_validate_layout_config" "validate")
       1))

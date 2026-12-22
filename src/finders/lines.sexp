@@ -31,20 +31,16 @@
         (error (:io "invalid line delimiter or byte limit"))
         (make sep strip_cr max_bytes)))
 
-    (fn newline () (returns Decoder)
-      (make (Std.String.to_bytes "\n") true 16777216))
-
-    (fn nul () (returns Decoder)
-      (do
-        (let sep (Std.Bytes.Buf.new))
-        (Std.Bytes.Buf.push_byte sep (Std.Byte.from_int 0))
-        (make (Std.Bytes.Buf.take sep) false 16777216)))
-
     (fn overflow ((decoder Decoder)) (returns Unit) (errors (:io String))
       (do
         (set (.ended decoder) true)
         (Std.Bytes.Buf.clear (.line decoder))
         (error (:io "finder record exceeds configured byte limit"))))
+
+    (fn emit ((lines (Std.Array.Buf Std.Bytes)) (out Std.Bytes.Buf)) (returns Unit)
+      (do
+        (Std.Array.Buf.push lines (Std.Bytes.Buf.freeze out))
+        (Std.Bytes.Buf.clear out)))
 
     (fn feed ((decoder Decoder) (data Std.Bytes) (?eof Bool (= false)))
       (returns (Std.Array Std.Bytes)) (errors (:io String))
@@ -73,7 +69,7 @@
               (if (> (+ (Std.Bytes.Buf.len out) (- stop i)) (.max_bytes decoder))
                 (overflow decoder))
               (Std.Bytes.Buf.push out (Std.Bytes.Slice.raw_take (Std.Bytes.Slice.raw_drop view i) (- stop i)))
-              (if (>= found 0) (Std.Array.Buf.push lines (Std.Bytes.Buf.take out)))
+              (if (>= found 0) (emit lines out))
               (set i (+ stop 1))))
           (while (< i size)
           (do
@@ -89,7 +85,7 @@
                 (if (== prefix width)
                   (do
                     (Std.Bytes.Buf.truncate out length)
-                    (Std.Array.Buf.push lines (Std.Bytes.Buf.take out))
+                    (emit lines out)
                     (set prefix 0)))))
             (set i (+ i 1)))))
         (set (.matched decoder) prefix)
@@ -98,8 +94,5 @@
             (set (.ended decoder) true)
             (if (> (Std.Bytes.Buf.len out) (.max_bytes decoder)) (overflow decoder))
             (if (> (Std.Bytes.Buf.len out) 0)
-              (Std.Array.Buf.push lines (Std.Bytes.Buf.take out)))))
-        (Std.Array.Buf.take lines)))
-
-    (fn finish ((decoder Decoder)) (returns (Std.Array Std.Bytes)) (errors (:io String))
-      (feed decoder (Std.Bytes.empty) (~eof true)))))
+              (emit lines out))))
+        (Std.Array.Buf.take lines)))))

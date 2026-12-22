@@ -73,17 +73,4 @@
       (13 1.8988289221159418)
       (14 1.9343364202676694)
       (15 1.9679896712654303)
-      (_ 2.0)))
-
-  (fn sorter_request ((operation String) (arg Int) (a String) (b String)) (returns String)
-    (do
-      (let prompt (ngram_decode a))
-      (let display (ngram_decode b))
-      (if (== operation "bias")
-        (do
-          (let base (ngram_score display prompt 2 false 0))
-          (Std.Float.to_string
-            (if (< base 0.0) -1.0
-              (if (== base 0.0) (Std.Float.from_int arg)
-                (* base (sorter_index_weight arg))))))
-        (sorter_substrings operation (== arg 1) prompt display)))))
+      (_ 2.0))))

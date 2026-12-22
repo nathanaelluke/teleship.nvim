@@ -53,39 +53,6 @@
           (set i (+ i 1))))
       (EntryScan .phase phase .row row .col column .stop stop)))
 
-  (fn entry_grep ((line String) (mode String)) (returns String)
-    (if (== mode "file") (++ line ":::")
-      (do
-        (let s (entry_bytes line))
-        (let need_col (== mode "col"))
-        (let start (EntryScan .phase 0 .row 0 .col 0 .stop -1))
-        (let match_pos (entry_scan s need_col 0 start))
-        (let stop (.stop match_pos))
-        (let row (.row match_pos))
-        (let column (.col match_pos))
-        (if (< stop 0) "-"
-          (Std.String.join
-            [(entry_sub s 0 row)
-             (entry_decimal s (+ row 1) (if need_col column stop))
-             (if need_col (entry_decimal s (+ column 1) stop) "")
-             (entry_sub s (+ stop 1) (Std.Bytes.len s))] (~sep ":"))))))
-
-  (fn entry_grep_batch ((mode String) (lines (Std.Array String))) (returns String)
-    (do
-      (let out (Std.String.Buf.new))
-      (let (mut valid) (|| (== mode "col") (== mode "line") (== mode "file")))
-      (let (mut i) 0)
-      (while (&& valid (< i (Std.Array.len lines)))
-        (do
-          (let line (Std.Array.at lines i))
-          (set valid (Std.Bytes.is_hex line))
-          (if valid
-            (do
-              (if (> i 0) (Std.String.Buf.push out ","))
-              (Std.String.Buf.push out (entry_grep line mode))))
-          (set i (+ i 1))))
-      (if valid (++ "ok\t" (Std.String.Buf.take out)) "err\tinvalid grep entry request")))
-
   ; All non-grep operands are hex fields. Numeric operands use the printable
   ; representation chosen by the host, as Telescope formats Lua numbers.
   (fn entry_text ((s String)) (returns String)
@@ -158,16 +125,6 @@
   (fn entry_search_key ((file String) (text String) (hidden String)) (returns String)
     (++ (if (== hidden "31") "" file) (++ "20" text)))
 
-  (fn entry_valid_fields ((fields (Std.Array String))) (returns Bool)
-    (do
-      (let (mut i) 0)
-      (let (mut ok) true)
-      (while (&& ok (< i (Std.Array.len fields)))
-        (do
-          (set ok (Std.Bytes.is_hex (Std.Array.at fields i)))
-          (set i (+ i 1))))
-      ok))
-
   ; Widths are Neovim display cells, while highlight spans and wire slices
   ; are byte offsets. Each non-ASCII metric is (UTF-8 length, cells_hi,
   ; cells_lo). A printable ASCII column needs no metrics table.
@@ -213,68 +170,6 @@
         (++ (.label left)
             (if (> skip (Std.Bytes.len right_bytes)) ""
               (Std.Bytes.to_hex (Std.Bytes.Slice.drop right_bytes (~count skip))))))))
-
-  ; Return the assembled display and a row of (start, nonblank end, end,
-  ; separator end) offsets for each rendered column. The last separator span
-  ; is intentional: it matches the upstream separator_hl public API.
-  (fn entry_columns ((sep String) (marked String) (columns (Std.Array String))) (returns String)
-    (do
-      (let count (Std.Array.len columns))
-      (let prefix (/ (Std.String.raw_byte_len sep) 2))
-      (let line (Std.String.Buf.new))
-      (let spans (Std.String.Buf.new))
-      (let (mut index) 0)
-      (let (mut offset) 0)
-      (let (mut valid) (== count (* (/ count 4) 4)))
-      (while (&& valid (< index count))
-        (do
-          (let value (Std.Array.at columns index))
-          (let width (entry_number (Std.Array.at columns (+ index 1))))
-          (let used (entry_number (Std.Array.at columns (+ index 2))))
-          (let right (== (Std.Array.at columns (+ index 3)) "31"))
-          (let bytes (/ (Std.String.raw_byte_len value) 2))
-          (set valid (&& (>= width -1) (<= width 262144) (>= used 0) (<= used 16777216)))
-          (if valid
-            (do
-              (let item (entry_pad value (+ bytes (- width used)) right))
-              (let size (/ (Std.String.raw_byte_len item) 2))
-              (let finish (+ offset size))
-              (let next (+ finish prefix))
-              (set valid (<= next 480000))
-              (if valid
-                (do
-                  (if (> index 0) (Std.String.Buf.push line sep))
-                  (Std.String.Buf.push line item)
-                  (Std.String.Buf.push spans ":")
-                  (Std.String.Buf.push_int spans offset)
-                  (Std.String.Buf.push spans ",")
-                  (Std.String.Buf.push_int spans (+ offset (entry_unpad (entry_bytes item) size)))
-                  (Std.String.Buf.push spans ",")
-                  (Std.String.Buf.push_int spans finish)
-                  (Std.String.Buf.push spans ",")
-                  (Std.String.Buf.push_int spans next)
-                  (set offset next)))))
-          (set index (+ index 4))))
-      (if (Std.Bool.not valid) "err\tinvalid entry display column"
-        (do
-          (let label (Std.String.Buf.take line))
-          (Std.String.Buf.push spans "|")
-          (if (!= marked "")
-            (do
-              (let chars (entry_bytes marked))
-              (let bytes (entry_bytes label))
-              (let (mut i) 0)
-              (while (< i (Std.Bytes.len bytes))
-                (do
-                  (if (>= (Std.Bytes.Slice.find_byte (Std.Bytes.slice chars) (Std.Bytes.at bytes i) 0) 0)
-                    (do
-                      (Std.String.Buf.push_int spans i)
-                      (Std.String.Buf.push spans ",")))
-                  (set i (+ i 1))))))
-          (let result (++ label (Std.String.Buf.take spans)))
-          (if (> (Std.String.raw_byte_len result) 1048560)
-            "err\tentry display too large" (++ "ok\t" result))))))
-
 
   ; Git's ordinary log/stash lines are different from porcelain -z. Preserve
   ; spaces, additional colons, and the complete path rather than splitting
@@ -341,12 +236,6 @@
       (Std.String.join [(Std.Bytes.to_hex (Std.Array.at icon 0)) (Std.Bytes.to_hex (Std.Array.at icon 1))
                         (if (== group "") "-" (Std.Bytes.to_hex (++ "TelescopeResultsDiff" group)))] (~sep ":"))))
 
-  (fn entry_git_icons ((raw String)) (returns String)
-    (do
-      (let s (entry_bytes raw))
-      (++ (entry_git_icon (entry_chr s 0)) (++ ":" (entry_git_icon (entry_chr s (- (Std.Bytes.len s) 1)))))))
-
-
   ; Buffer state comes from Neovim. Do not clamp a stale line number when
   ; the buffer isn't loaded: such a buffer reports a length of zero.
   (fn entry_buffer ((name String) (buf String) (flag String) (hidden String)
@@ -379,23 +268,6 @@
           (let name (entry_sub s (entry_skip_spaces s (+ end 1)) n))
           (let prefix (if (== hidden "31") "" (++ file "20")))
           (Std.String.join [kind name (++ prefix (++ name (++ "20" kind)))] (~sep ":"))))))
-
-  (fn entry_tag ((name String) (file String) (tags_only String) (windows String)) (returns String)
-    (do
-      (let target
-        (if (== windows "31")
-          (do
-            (let s (entry_bytes file))
-            (let out (Std.String.Buf.new))
-            (let (mut i) 0)
-            (while (< i (Std.Bytes.len s))
-              (do
-                (let b (Std.Bytes.at s i))
-                (Std.String.Buf.push_byte_hex out (if (== (Std.Byte.to_int b) 47) (Std.Byte.from_int 92) b))
-                (set i (+ i 1))))
-            (Std.String.Buf.take out))
-          file))
-      (++ target (++ ":" (if (== tags_only "31") name (++ target (++ "3a20" name)))))))
 
   ; apropos(1) commonly includes a comma-separated list of aliases and
   ; multiple manual sections in the keyword. Open the FIRST command only,
@@ -469,31 +341,6 @@
 
   ; Keep the host's actual buffer, function and option objects alive. The
   ; editor picker planner orders their one-based handles, never copies them.
-  (type EditorRecord (record (.key String) (.id Int)))
-  (fn entry_editor_order ((kind String) (items (Std.Array String))) (returns String)
-    (do
-      (let out (Std.String.Buf.new))
-      (let count (Std.Array.len items))
-      (let (mut i) 0)
-      (if (== kind "reverse")
-        (while (< i count)
-          (do
-            (Std.String.Buf.push_int out (- count i))
-            (Std.String.Buf.push out ",")
-            (set i (+ i 1))))
-        (do
-          (let records (Std.Array.Buf.new))
-          (while (< i count)
-            (do
-              (let key (Std.Array.at items i))
-              (set i (+ i 1))
-              (Std.Array.Buf.push records (EditorRecord .key key .id i))))
-          (let sorted (Std.Array.sort_by (Std.Array.Buf.freeze records)
-                         (~by (fn (v) (tuple (.key v) (.id v))))))
-          (for (v sorted)
-            (do (Std.String.Buf.push_int out (.id v)) (Std.String.Buf.push out ",")))))
-      (Std.String.Buf.take out)))
-
   (fn entry_mark_row ((mark String) (lnum String) (col String) (name String)) (returns String)
     (do
       (let key (entry_chr (entry_bytes mark) 0))
@@ -502,56 +349,6 @@
       (let column (Std.Bytes.to_hex (Std.Int.to_string (- (entry_number col) 1))))
       (let label (Std.String.join [mark (entry_pad lnum 6 true) (entry_pad column 4 true) name] (~sep "20")))
       (++ (if alpha "30:" "31:") label)))
-
-  (fn entry_map_handles ((show_plug String) (items (Std.Array String))) (returns String)
-    (do
-      (let count (Std.Array.len items))
-      (if (!= (* (/ count 3) 3) count) "err\tinvalid keymap handles"
-        (do
-          (let (mut known) (Std.Set.empty))
-          (let (mut i) 0)
-          (let out (Std.String.Buf.new))
-          (Std.String.Buf.push out "ok\t")
-          (while (< i count)
-            (do
-              (let buf (Std.Array.at items i))
-              (let mode (Std.Array.at items (+ i 1)))
-              (let lhs (Std.Array.at items (+ i 2)))
-              (let key (Std.String.join [buf mode lhs] (~sep ":")))
-              (if (&& (Std.Bool.not (Std.Set.contains known key))
-                      (|| (== show_plug "31")
-                          (Std.Bool.not (Std.Bytes.contains (entry_bytes lhs) (~needle (Std.String.to_bytes "<Plug>"))))))
-                (do
-                  (Std.String.Buf.push_int out (+ 1 (/ i 3)))
-                  (Std.String.Buf.push out ":")
-                  (Std.String.Buf.push_int out (/ (Std.String.raw_byte_len (entry_escape lhs "keys")) 2))
-                  (Std.String.Buf.push out ",")))
-              (set known (Std.Set.add known key))
-              (set i (+ i 3))))
-          (Std.String.Buf.take out)))))
-
-  ; Correspondence is by one-based list number, not by the title: duplicate
-  ; names and holes in the history are both valid Neovim states.
-  (fn entry_qf_lists ((items (Std.Array String))) (returns String)
-    (do
-      (let count (Std.Array.len items))
-      (if (!= count (* (/ count 3) 3)) "err\tinvalid quickfix history"
-        (do
-          (let out (Std.String.Buf.new))
-          (let (mut i) 0)
-          (Std.String.Buf.push out "ok\t")
-          (while (< i count)
-            (do
-              (if (> (entry_number (Std.Array.at items i)) 0)
-                (do
-                  (let title (if (== (Std.Array.at items (+ i 1)) "31")
-                                 (Std.Array.at items (+ i 2)) (Std.Bytes.to_hex "Untitled")))
-                  (Std.String.Buf.push_int out (+ 1 (/ i 3)))
-                  (Std.String.Buf.push out ":")
-                  (Std.String.Buf.push out title)
-                  (Std.String.Buf.push out ",")))
-              (set i (+ i 3))))
-          (Std.String.Buf.take out)))))
 
   ; <cword> honors the source buffer's 'iskeyword'. Match the exact occurrence
   ; under the cursor, using byte offsets rather than Lua's ASCII %w pattern.
@@ -610,171 +407,9 @@
           (set i (+ i 1))))
       (Std.String.Buf.take out)))
 
-  (type EntryIssue (record (.first Int) (.second Int) (.line Int) (.col Int) (.index Int) (.text String)))
-  (fn entry_issues ((order String) (current String) (root String) (listed_only String)
-                    (items (Std.Array String))) (returns String)
-    (do
-      (let count (Std.Array.len items))
-      (let issues (Std.Array.Buf.new))
-      (let (mut i) 0)
-      (let by_type (== (entry_text order) "severity"))
-      (let prefix (entry_bytes root))
-      (let active (entry_number current))
-      (let (mut good) (== count (* (/ count 7) 7)))
-      (while (&& good (< i count))
-        (do
-          (let file (Std.Array.at items i))
-          (let listed (Std.Array.at items (+ i 1)))
-          (if (&& (|| (!= listed_only "31") (== listed "31"))
-                  (|| (== root "") (Std.Bytes.starts_with (entry_bytes file) (~prefix prefix))))
-            (do
-              (let buffer (entry_number (Std.Array.at items (+ i 2))))
-              (let buf (if (== active buffer) 0 buffer))
-              (let line (+ 1 (entry_number (Std.Array.at items (+ i 3)))))
-              (let col (+ 1 (entry_number (Std.Array.at items (+ i 4)))))
-              (let kind (match (entry_text (Std.Array.at items (+ i 5)))
-                            ("ERROR" 0) ("HINT" 1) ("INFO" 2) ("WARN" 3) (_ 0)))
-              (let message (entry_diag_text (Std.Array.at items (+ i 6))))
-              (Std.Array.Buf.push issues (EntryIssue .first (if by_type kind buf)
-                .second (if by_type buf kind) .line line .col col .index (+ 1 (/ i 7)) .text message))))
-          (set i (+ i 7))))
-      (if (Std.Bool.not good) "err\tinvalid diagnostics batch"
-        (do
-          (let sorted (Std.Array.sort_by (Std.Array.Buf.freeze issues)
-            (~by (fn (row) (tuple (.first row) (.second row) (.line row) (.index row))))))
-          (let out (Std.String.Buf.new))
-          (Std.String.Buf.push out "ok\t")
-          (for (row sorted)
-            (do
-              (for (value [(.index row) (.first row) (.second row) (.line row) (.col row)])
-                (do (Std.String.Buf.push_int out value) (Std.String.Buf.push out ":")))
-              (Std.String.Buf.push out (.text row))
-              (Std.String.Buf.push out ",")))
-          (Std.String.Buf.take out)))))
-
-  (fn entry_diagnostic ((file String) (message String) (hidden String) (severity String)) (returns String)
-    (do
-      (let key (entry_search_key file message hidden))
-      (let qf (match (entry_number severity) (1 "45") (2 "57") (3 "49") (4 "4e") (_ "-")))
-      (++ key (++ ":" qf))))
-
   (fn entry_sign ((row String) (col String) (icon String) (signs String)
                   (coords String) (kind String)) (returns String)
     (do
       (let prefix (if (== signs "31") (++ icon "20") ""))
       (let info (if (== coords "31") (++ prefix (entry_position row col)) prefix))
-      (++ info (++ ":" (++ (Std.Bytes.to_hex "DiagnosticSign") kind)))))
-
-
-  (fn entry_grep_chunk ((mode String) (offset String) (phase String) (row String) (col String)
-                        (chunk String)) (returns String)
-    (do
-      (let current (EntryScan .phase (entry_number phase) .row (entry_number row) .col (entry_number col) .stop -1))
-      (let result (entry_scan (entry_bytes chunk) (== mode "636f6c") (entry_number offset) current))
-      (Std.String.join [(Std.Int.to_string (.phase result)) (Std.Int.to_string (.row result))
-                        (Std.Int.to_string (.col result)) (Std.Int.to_string (.stop result))] (~sep ":"))))
-
-  (fn entry_dispatch ((op String) (fields (Std.Array String))) (returns String)
-    (if (&& (!= op "grep") (Std.Bool.not (entry_valid_fields fields))) "err\tinvalid entry field"
-    (match op
-      ("grep" (match fields
-        ([mode (.. lines)] (entry_grep_batch mode lines))
-        (_ "err\tinvalid grep arguments")))
-      ("grep-display" (match fields
-        ([file row col text coords show] (++ "ok\t" (entry_grep_display file row col text coords show)))
-        (_ "err\tinvalid grep display arguments")))
-      ("quickfix" (match fields
-        ([file row col text hidden show trim] (++ "ok\t" (entry_quickfix file row col text hidden show trim)))
-        (_ "err\tinvalid quickfix arguments")))
-      ("key" (match fields
-        ([file text hidden] (++ "ok\t" (entry_search_key file text hidden)))
-        (_ "err\tinvalid search key arguments")))
-      ("words" (++ "ok\t" (Std.String.join fields (~sep "20"))))
-
-      ("clip" (match fields
-        ([value total limit marker mark_width direction metrics]
-          (++ "ok\t" (entry_clip (entry_bytes value) (entry_number total) (entry_number limit) marker
-                                 (entry_number mark_width) (entry_number direction) (entry_bytes metrics))))
-        (_ "err\tinvalid truncation request")))
-      ("columns" (match fields
-        ([sep marked (.. columns)] (entry_columns sep marked columns))
-        (_ "err\tinvalid column arguments")))
-
-      ("commit" (match fields
-        ([raw] (++ "ok\t" (entry_commit raw))) (_ "err\tinvalid commit")))
-      ("stash" (match fields
-        ([raw] (++ "ok\t" (entry_stash raw))) (_ "err\tinvalid stash")))
-      ("git-status" (match fields
-        ([raw] (++ "ok\t" (entry_git_status raw))) (_ "err\tinvalid git status")))
-      ("git-icons" (match fields
-        ([raw] (++ "ok\t" (entry_git_icons raw))) (_ "err\tinvalid git icon request")))
-
-      ("buffer" (match fields
-        ([name buf flag hidden ro dirty lnum length]
-          (++ "ok\t" (entry_buffer name buf flag hidden ro dirty lnum length)))
-        (_ "err\tinvalid buffer arguments")))
-      ("position" (match fields
-        ([row col] (++ "ok\t" (++ row (++ "3a" col))))
-        (_ "err\tinvalid position arguments")))
-      ("lsp" (match fields
-        ([file msg hidden] (++ "ok\t" (entry_lsp file msg hidden))) (_ "err\tinvalid symbol")))
-      ("tag" (match fields
-        ([name file only windows] (++ "ok\t" (entry_tag name file only windows))) (_ "err\tinvalid tag")))
-
-      ("package" (match fields
-        ([name path width] (++ "ok\t" (++ (entry_pad name (entry_number width) false) (++ "203a20" path))))
-        (_ "err\tinvalid package")))
-      ("apropos" (match fields
-        ([line (.. sections)] (++ "ok\t" (entry_apropos line sections))) (_ "err\tinvalid apropos")))
-      ("register" (match fields
-        ([key value] (++ "ok\t" (++ (entry_bracket key) (++ ":" (entry_escape value "newline")))))
-        (_ "err\tinvalid register")))
-      ("keymap" (match fields
-        ([mode lhs desc auto] (++ "ok\t" (entry_keymap mode lhs desc auto))) (_ "err\tinvalid keymap")))
-      ("keymap-attrs" (match fields
-        ([noremap buffer] (++ "ok\t" (++ (if (== noremap "31") "2a" "") (if (== buffer "31") "40" ""))))
-        (_ "err\tinvalid keymap attributes")))
-      ("register-order" (match fields
-        ([] (++ "ok\t" (Std.Bytes.to_hex "\"-#=/*+:.%0123456789ABCDEFGHIJKLMNOPQRSTUVWXYZ")))
-        (_ "err\tunexpected register fields")))
-      ("editor-order" (match fields
-        ([kind (.. items)] (++ "ok\t" (entry_editor_order (entry_text kind) items)))
-        (_ "err\tinvalid editor order")))
-      ("mark-row" (match fields
-        ([key lnum col name] (++ "ok\t" (entry_mark_row key lnum col name)))
-        (_ "err\tinvalid mark fields")))
-      ("map-handles" (match fields
-        ([show (.. mappings)] (entry_map_handles show mappings))
-        (_ "err\tinvalid map options")))
-      ("quickfix-history" (entry_qf_lists fields))
-      ("spell-range" (match fields
-        ([line word cursor] (++ "ok\t" (entry_spell_span line word (entry_number cursor))))
-        (_ "err\tinvalid spelling arguments")))
-      ("option-set" (match fields
-        ([name kind value] (++ "ok\t" (entry_set_option name kind value)))
-        (_ "err\tinvalid option edit")))
-      ("option" (match fields
-        ([name kind scope raw] (++ "ok\t" (entry_option name kind scope raw))) (_ "err\tinvalid option")))
-      ("autocmd" (match fields
-        ([event group has_group pattern cmd desc has_desc callback]
-          (++ "ok\t" (entry_autocmd event group has_group pattern cmd desc has_desc callback)))
-        (_ "err\tinvalid autocommand")))
-      ("command" (match fields
-        ([bang bar register def] (++ "ok\t" (entry_command bang bar register def))) (_ "err\tinvalid command")))
-      ("diagnostics" (match fields
-        ([order current root listed (.. items)] (entry_issues order current root listed items))
-        (_ "err\tinvalid diagnostic options")))
-      ("diagnostic" (match fields
-        ([file msg hide severity] (++ "ok\t" (entry_diagnostic file msg hide severity))) (_ "err\tinvalid diagnostic")))
-      ("sign" (match fields
-        ([row col icon signs coords kind] (++ "ok\t" (entry_sign row col icon signs coords kind))) (_ "err\tinvalid sign")))
-
-      ("grep-chunk" (match fields
-        ([mode offset phase row col chunk] (++ "ok\t" (entry_grep_chunk mode offset phase row col chunk)))
-        (_ "err\tinvalid grep chunk")))
-      (_ "err\tunknown entry operation"))))
-
-  (fn entry_request ((op String) (fields (Std.Array String))) (returns String)
-    (do
-      (let reply (entry_dispatch op fields))
-      (if (> (Std.String.raw_byte_len reply) 1048575) "err\tentry reply exceeds frame limit" reply))))
+      (++ info (++ ":" (++ (Std.Bytes.to_hex "DiagnosticSign") kind))))))

@@ -205,17 +205,7 @@
         (PV.resize s base)
         ok))
     (fn cancel ((s Std.Foreign.C.VoidPtr) (buf Int)) (returns Unit)
-      (release s buf))
-    (fn install ((s Std.Foreign.C.VoidPtr)) (returns Unit)
-      (do
-        (LuaApi.bind s "buffer_previewer_maker" "ship_cb_preview_file")
-        (LuaApi.bind s "file" "ship_cb_preview_file")
-        (LuaApi.bind s "live" "ship_cb_preview_live")
-        (LuaApi.bind s "command" "ship_cb_preview_command")
-        (LuaApi.bind s "command_async" "ship_cb_preview_command_async")
-        (LuaApi.bind s "file_async" "ship_cb_preview_file_async")
-        (LuaApi.bind s "invoke" "ship_cb_preview_invoke")
-        (LuaApi.bind s "cancel" "ship_cb_preview_cancel"))))
+      (release s buf)))
   (fn ship_cb_preview_center ((s Std.Foreign.C.VoidPtr)) (returns Int)
     (do
       (PV.api s "nvim_command")

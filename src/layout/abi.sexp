@@ -34,14 +34,14 @@
               (do
                 (let (tuple key item) pair)
                 (A.push s key) (push s item)
-                (A.Raw.lua_rawset s (A.c -3))))))))
+                (A.rawset s (A.c -3))))))))
     (fn raw_field ((s L) (at Int) (key String)) (returns Unit)
       (if (&& (> at 0) (== (A.type_at s at) 5))
-        (do (A.push s key) (A.Raw.lua_rawget s (A.c at)))
+        (do (A.push s key) (A.rawget s (A.c at)))
         (A.Raw.lua_pushnil s)))
     (fn store_field ((s L) (at Int) (key String)) (returns Unit)
       (do
-        (A.push s key) (PV.duplicate s -2) (A.Raw.lua_rawset s (A.c at))
+        (A.push s key) (PV.duplicate s -2) (A.rawset s (A.c at))
         (A.pop s 1)))
     (fn table_field ((s L) (at Int) (key String)) (returns Unit)
       (do
@@ -129,7 +129,7 @@
               (let n (PV.length s at))
               (if (> n 256) (error (:preview "layout option array is too large")))
               (A.Raw.lua_pushnil s)
-              (while (!= (A.integer (A.Raw.lua_next s (A.c at))) 0)
+              (while (!= (A.integer (A.next s (A.c at))) 0)
                 (do
                   (if (== (A.type_at s -2) 4)
                     (do
@@ -158,8 +158,6 @@
         (let item (read s (A.top s) scan 0))
         (A.pop s 1)
         item))
-    (fn with_fallback ((value V) (fallback V)) (returns V)
-      (match value (V.Nil fallback) (_ value)))
     (fn options ((s L) (opts Int) (defaults Int) (preview Bool) (scan Scan) (picker Bool))
       (returns V) (errors :callback (:preview String))
       (do
@@ -367,7 +365,7 @@
               (== (S.field data "layout_strategy" "") "flex"))
         (do
           (A.push s "__flex_strategy") (A.push s (.name request))
-          (A.Raw.lua_rawset s (A.c picker)))))
+          (A.rawset s (A.c picker)))))
     ; A picker can use a strategy installed or replaced by an extension.
     ; If the public module was never loaded, or its factory is still the
     ; original one, leave all geometry on the direct Ship path.
@@ -393,7 +391,7 @@
                 (LuaSafe.invoke s 2 1)))
             (let target (A.top s))
             (A.push s "telescope.ship.stock_layout_strategies")
-            (A.Raw.lua_rawget s (A.c -10000))
+            (A.rawget s (A.c -10000))
             (raw_field s (A.top s) name)
             (if (!= (A.integer (A.Raw.lua_rawequal s (A.c target) (A.c -1))) 0)
               (do (PV.resize s initial) false)
@@ -503,12 +501,6 @@
         (number s buf) (A.boolean s enter) (push_config s win)
         (PV.call s 3 1)
         (take_number s)))
-    (fn resize ((s L) (id Int) (win S.Window)) (returns Unit) (errors (:preview String))
-      (do
-        (reserve s)
-        (PV.api s "nvim_win_set_config")
-        (number s id) (push_config s win)
-        (PV.call s 2 0)))
     (fn close ((s L) (id Int)) (returns Unit)
       (if (> id 0)
         (do

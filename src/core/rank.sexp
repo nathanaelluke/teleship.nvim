@@ -47,37 +47,6 @@
       (let n (+ 1 (.next state)))
       (set (.next state) n)
       (if (>= score 0.0) (heap_add state (ScoredLine .ix n .score score)))))
-  (fn rank_chunk ((state Ranking) (encoded String) (last Bool)) (returns String)
-    (if (|| (Std.Bool.not (hex_payload encoded)) (> (+ (Std.Bytes.Buf.len (.pending state)) (encoded_len encoded)) 16777216))
-      "err\tinvalid or oversized rank record"
-      (do
-        (Std.Bytes.Buf.push (.pending state) (ngram_decode encoded))
-        (if last
-          (do
-            (rank_record state (Std.Bytes.Buf.freeze (.pending state)))
-            (Std.Bytes.Buf.clear (.pending state))))
-        "ok\t")))
-  (fn rank_add ((state Ranking) (items (Std.Array String))) (returns String)
-    (if (Std.Bool.not (valid_fields items)) "err\tinvalid rank payload"
-      (do
-        (let (mut i) 0)
-        (while (< i (Std.Array.len items))
-          (do
-            (rank_record state (ngram_decode (Std.Array.at items i)))
-            (set i (+ i 1))))
-        "ok\t")))
-  (fn rank_scores ((state Ranking) (items (Std.Array String))) (returns String)
-    (do
-      (let (mut ok) true)
-      (for (item items)
-        (do
-          (let n (+ 1 (.next state)))
-          (set (.next state) n)
-          (if (!= item "-")
-            (match (Std.Float.parse item)
-              (score (if (>= score 0.0) (heap_add state (ScoredLine .ix n .score score))))
-              ((error :not_a_float) (set ok false))))))
-      (if ok "ok\t" "err\tinvalid custom sorter score")))
   (fn rank_finish ((state Ranking)) (returns String)
     (do
       (let items (Std.Array.Buf.freeze (.items state)))

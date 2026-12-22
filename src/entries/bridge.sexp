@@ -40,7 +40,7 @@
       (if (== (em_kind l src) 5)
         (do
           (em_dup l key)
-          (LuaApi.Raw.lua_rawget l (em_c src))
+          (LuaApi.rawget l (em_c src))
           (if (!= (em_kind l -1) 0)
             (set direct true)
             (if (== (em_n (LuaApi.Raw.lua_getmetatable l (em_c src))) 0)

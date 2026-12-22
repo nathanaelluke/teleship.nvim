@@ -4,7 +4,7 @@ set -eu
 assets=$(CDPATH="" cd -- "${1:-dist}" && pwd)
 tmp=$(mktemp -d)
 trap 'rm -rf -- "$tmp"' EXIT
-unset SHIP_SDK SHIP_C TELESHIP_ASSET_DIR TELESCOPE_TARGET
+unset SHIP_SDK TELESHIP_ASSET_DIR TELESCOPE_TARGET
 export TELESHIP_REPO=test/fixture
 mkdir "$tmp/bin" "$tmp/assets" "$tmp/plugin"
 cp "$assets"/SHA256SUMS "$assets"/ship_native_files-*.so "$tmp/assets/"

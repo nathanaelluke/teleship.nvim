@@ -312,7 +312,7 @@
             (LuaSafe.get_field l -10002 "loadstring")
             (LuaApi.push l "return ")
             (LuaSafe.copy l value)
-            (LuaApi.Raw.lua_concat l (LuaApi.c 2))
+            (LuaApi.concat l (LuaApi.c 2))
             (LuaSafe.invoke l 1 2)
             (if (!= (LuaApi.type_at l -1) 0)
               (do (LuaApi.pop l 2) (LuaApi.Raw.lua_pushnil l))

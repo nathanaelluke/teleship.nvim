@@ -49,8 +49,8 @@
                 (let path (entry_bytes (entry_sub raw 0 (.row scan))))
                 (if (existing s cwd path)
                   (do
-                    (let row (worker_int (entry_decimal raw (+ (.row scan) 1) (if column (.col scan) (.stop scan)))))
-                    (let col (if column (- (worker_int (entry_decimal raw (+ (.col scan) 1) (.stop scan))) 1) -1))
+                    (let row (decimal (entry_decimal raw (+ (.row scan) 1) (if column (.col scan) (.stop scan)))))
+                    (let col (if column (- (decimal (entry_decimal raw (+ (.col scan) 1) (.stop scan))) 1) -1))
                     (set hit (Std.Option.Some (TelescopeNativeGrep.Hit .path path .line row .column col
                       .text (entry_bytes (entry_sub raw (+ (.stop scan) 1) size)))))
                     (break)))

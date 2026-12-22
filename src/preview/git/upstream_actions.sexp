@@ -242,7 +242,7 @@
             (LuaApi.push s (++ "Do you really want to " (++ mode " reset to ")))
             (PV.duplicate s v)
             (LuaApi.push s "? [Y/n] ")
-            (LuaApi.Raw.lua_concat s (LuaApi.c 3))
+            (LuaApi.concat s (LuaApi.c 3))
             (if (Std.Bool.not (ask s (LuaApi.top s) "y"))
               (say s "actions.git_reset_branch" "action canceled" "INFO")
               (do
@@ -271,7 +271,7 @@
         (LuaApi.get_field s -10002 "print")
         (LuaApi.push s "Deleting branch ")
         (PV.duplicate s branch)
-        (LuaApi.Raw.lua_concat s (LuaApi.c 2))
+        (LuaApi.concat s (LuaApi.c 2))
         (PV.call s 1 0)
         (let cwd (value s -10003 "cwd"))
         (let code (git s ["branch" "-D" "%"] [branch] cwd))

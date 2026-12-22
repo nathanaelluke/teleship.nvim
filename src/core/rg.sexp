@@ -42,18 +42,6 @@
                 "-"
                 (Std.String.join [(Std.Bytes.to_hex path) (Std.Int.to_string lnum) (Std.Int.to_string col) (rg_body line)] (~sep ":")))))
           (_ "-")))))
-  (fn rg_reply ((records (Std.Array String))) (returns String)
-    (if (Std.Bool.not (valid_fields records)) "err\tinvalid rg payload"
-      (do
-        (let out (Std.String.Buf.new))
-        (Std.String.Buf.push_str out "ok\t")
-        (let (mut i) 0)
-        (while (< i (Std.Array.len records))
-          (do
-            (if (> i 0) (Std.String.Buf.push_str out ","))
-            (Std.String.Buf.push_str out (rg_parse (ngram_decode (Std.Array.at records i))))
-            (set i (+ i 1))))
-        (Std.String.Buf.freeze out))))
   ; Classify the modes that change Vimgrep's output shape. Short switches
   ; may be combined until a switch consuming an argument is encountered.
   (fn grep_short_flags ((raw Std.Bytes)) (returns Int)
@@ -71,18 +59,4 @@
               (108 (if (< flags 2) (set flags (+ flags 2))))
               (_ ()))
             (set i (+ i 1)))))
-      flags))
-  (fn grep_mode_reply ((fields (Std.Array String))) (returns String)
-    (if (Std.Bool.not (valid_fields fields)) "err\tinvalid grep flags"
-      (do
-        (let invert (git_enc "--invert-match"))
-        (let matches (git_enc "--files-with-matches"))
-        (let without (git_enc "--files-without-match"))
-        (let (mut inverted) false)
-        (let (mut files) false)
-        (for (item fields)
-          (do
-            (let short (grep_short_flags (ngram_decode item)))
-            (if (|| (== item invert) (|| (== short 1) (== short 3))) (set inverted true))
-            (if (|| (|| (== item matches) (== item without)) (>= short 2)) (set files true))))
-        (++ "ok\t" (++ (if inverted "1" "0") (if files "1" "0")))))))
+      flags)))

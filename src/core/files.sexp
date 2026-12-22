@@ -1,12 +1,6 @@
 (add
   (fn command_flag ((flags String) (n Int)) (returns Bool)
     (== (Std.Byte.to_int (Std.String.raw_byte_at flags n)) 49))
-  (fn file_tool ((available String)) (returns String)
-    (if (command_flag available 0) "rg"
-      (if (command_flag available 1) "fd"
-        (if (command_flag available 2) "fdfind"
-          (if (command_flag available 3) "find"
-            (if (command_flag available 4) "where" ""))))))
   (fn file_args ((tool String) (flags String) (term String) (dirs (Std.Array String))) (returns String)
     (do
       (let out (Std.Array.Buf.new))
@@ -48,11 +42,4 @@
         ("where" (for (f ["/r" "." "*"]) (Std.Array.Buf.push out (git_enc f))))
         (_ ()))
       (++ "ok\t"
-        (++ (if (== tool "where") "line;" "nul;") (Std.String.join (Std.Array.Buf.freeze out) (~sep ","))))))
-  (fn file_request ((flags String) (available String) (term String) (dirs (Std.Array String))) (returns String)
-    (if (&& (&& (== (Std.String.raw_byte_len available) 5) (== (Std.String.raw_byte_len flags) 4))
-             (&& (hex_payload term) (valid_fields dirs)))
-      (do
-        (let tool (file_tool available))
-        (if (== tool "") "err\tInstall ripgrep, fd or find" (file_args tool flags term dirs)))
-      "err\tinvalid file finder options")))
+        (++ (if (== tool "where") "line;" "nul;") (Std.String.join (Std.Array.Buf.freeze out) (~sep ",")))))))

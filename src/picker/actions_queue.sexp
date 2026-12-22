@@ -66,7 +66,7 @@
             (A.get_field l picker "prompt_title") (A.push l " (")
             (push_value l prompt) (A.push l ")")
             (if (&& (== (A.type_at l -4) 4) (== (A.type_at l -2) 4))
-              (do (A.Raw.lua_concat l (A.c 4)) (A.set_field l -2 "title"))
+              (do (A.concat l (A.c 4)) (A.set_field l -2 "title"))
               (A.pop l 4))
             (S.invoke l (if local_list 4 3) 0)))
         (qf_event l "QuickFixCmdPost")

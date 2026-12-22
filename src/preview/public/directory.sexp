@@ -117,13 +117,13 @@
             (LuaApi.get_field s ctx "records")
             (PV.duplicate s full)
             (LuaApi.push s record)
-            (LuaApi.Raw.lua_rawset s (LuaApi.c -3))
+            (LuaApi.rawset s (LuaApi.c -3))
             (if (== kind "directory")
               (do
                 (LuaApi.get_field s ctx "is_folder")
                 (PV.duplicate s full)
                 (LuaApi.boolean s true)
-                (LuaApi.Raw.lua_rawset s (LuaApi.c -3))))))))
+                (LuaApi.rawset s (LuaApi.c -3))))))))
     ; Plenary iterates a table keyed by full path and then groups directories
     ; first. Keep the VM's iteration order within each group.
     (fn group_rows ((s Std.Foreign.C.VoidPtr) (ctx Int)) (returns Unit)
@@ -138,10 +138,10 @@
         (LuaApi.get_field s ctx "records")
         (let records (LuaApi.top s))
         (LuaApi.Raw.lua_pushnil s)
-        (while (!= (LuaApi.integer (LuaApi.Raw.lua_next s (LuaApi.c records))) 0)
+        (while (!= (LuaApi.integer (LuaApi.next s (LuaApi.c records))) 0)
           (do
             (PV.duplicate s -2)
-            (LuaApi.Raw.lua_rawget s (LuaApi.c kinds))
+            (LuaApi.rawget s (LuaApi.c kinds))
             (let dest (if (!= (PV.bool s -1) 0) folders files))
             (LuaApi.pop s 1)
             (PV.put s dest (+ (PV.length s dest) 1))))

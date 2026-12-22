@@ -123,7 +123,7 @@
                 (if (== key "set_search_line")
                   (do (PV.vim l "keycode") (A.push l "<CR>") (S.invoke l 1 1))
                   (A.push l ""))
-                (A.Raw.lua_concat l (A.c 3)) (A.push l "n") (A.boolean l true)
+                (A.concat l (A.c 3)) (A.push l "n") (A.boolean l true)
                 (S.invoke l 3 0)))))
         0))
     (fn insert_symbol ((l L) (insert Bool)) (returns Int) (errors :callback)

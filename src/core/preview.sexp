@@ -196,7 +196,6 @@
             (Std.String.Buf.push_str out name)
             (Std.String.Buf.freeze out)))))
 
-
     (fn plus ((a String) (b String) (c String)) (returns String) (++ a (++ b c)))
     (fn path_arg ((s String)) (returns String) (errors (:preview String))
       (do
@@ -305,7 +304,6 @@
         ("autocommands" "Autocommands Preview") ("highlights" "Highlights Preview")
         ("pickers" "") ("display_content" "") (_ (error (:preview "invalid preview kind")))))
 
-
     (fn bytes_at ((data Std.Bytes) (index Int)) (returns Int)
       (Std.Byte.to_int (Std.Bytes.at data index)))
     (fn numeric ((b Int)) (returns Bool) (&& (>= b 48) (<= b 57)))
@@ -368,7 +366,7 @@
         (if (> missing 0) (++ s (Std.String.repeat " " (~count missing))) s)))
 
     ; A selected marker comes from Lua object identity. Filtering, column
-    ; widths, banners and selected-row offsets are decided by the worker.
+    ; widths, banners and selected-row offsets are decided here.
     (fn autocmd_rows ((group_name String) (rows String)) (returns String)
       (errors (:preview String))
       (do
@@ -437,7 +435,6 @@
             (Std.String.Buf.push_str out (str (if (== sorting "ascending") i (- (- height i) 1))))
             (set i (+ i 1))))
         (Std.String.Buf.freeze out)))
-
 
     (fn git_preview_kind ((index Int)) (returns String)
       (match index
@@ -745,8 +742,4 @@
           (profile (text kind) (integer index) (flag live) (flag path)))
         ((tuple "cycle_index" [current delta size])
           (cycle_index (integer current) (integer delta) (integer size)))
-        (_ (error (:preview "invalid preview request"))))))
-  (fn preview_request ((op String) (items (Std.Array String))) (returns String)
-    (match (TelescopePreview.dispatch op items)
-      (payload (++ "ok\t" payload))
-      ((error (:preview msg)) (++ "err\t" msg)))))
+        (_ (error (:preview "invalid preview request")))))))

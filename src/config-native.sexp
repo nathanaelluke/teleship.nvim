@@ -6,7 +6,7 @@
       (if (== (LuaApi.type_at s table) 5)
         (do
           (LuaApi.push s key)
-          (LuaApi.Raw.lua_rawget s (LuaApi.c table)))
+          (LuaApi.rawget s (LuaApi.c table)))
         (LuaApi.Raw.lua_pushnil s)))
     (fn truth_field ((s Std.Foreign.C.VoidPtr) (table Int) (key String) (value Bool))
       (returns Unit) (do (LuaApi.boolean s value) (LuaApi.set_field s table key)))
@@ -151,7 +151,7 @@
       (do
         (let stock (ensure s "ship.telescope.stock" true))
         (LuaApi.Raw.lua_pushnil s)
-        (while (!= (LuaApi.integer (LuaApi.Raw.lua_next s (LuaApi.c stock))) 0)
+        (while (!= (LuaApi.integer (LuaApi.next s (LuaApi.c stock))) 0)
           (do
             (let value (LuaApi.top s))
             (let key (- value 1))
@@ -167,18 +167,18 @@
       (if (&& (== (LuaApi.type_at s target) 5) (== (LuaApi.type_at s source) 5))
         (do
           (LuaApi.Raw.lua_pushnil s)
-          (while (!= (LuaApi.integer (LuaApi.Raw.lua_next s (LuaApi.c source))) 0)
+          (while (!= (LuaApi.integer (LuaApi.next s (LuaApi.c source))) 0)
             (do
               (PV.duplicate s -2)
               (PV.duplicate s -2)
-              (LuaApi.Raw.lua_rawset s (LuaApi.c target))
+              (LuaApi.rawset s (LuaApi.c target))
               (LuaApi.pop s 1))))))
     (fn raw_at ((s Std.Foreign.C.VoidPtr) (table Int) (key Int)) (returns Unit)
       (if (== (LuaApi.type_at s table) 5)
-        (do (PV.duplicate s key) (LuaApi.Raw.lua_rawget s (LuaApi.c table)))
+        (do (PV.duplicate s key) (LuaApi.rawget s (LuaApi.c table)))
         (LuaApi.Raw.lua_pushnil s)))
     (fn raw_put ((s Std.Foreign.C.VoidPtr) (table Int) (key Int) (value Int)) (returns Unit)
-      (do (PV.duplicate s key) (PV.duplicate s value) (LuaApi.Raw.lua_rawset s (LuaApi.c table))))
+      (do (PV.duplicate s key) (PV.duplicate s value) (LuaApi.rawset s (LuaApi.c table))))
     (fn smart ((s Std.Foreign.C.VoidPtr) (user Int) (defaults Int)) (returns Int)
       (do
         (LuaApi.table s 0 8)
@@ -186,7 +186,7 @@
         (if (== (LuaApi.type_at s defaults) 5)
           (do
             (LuaApi.Raw.lua_pushnil s)
-            (while (!= (LuaApi.integer (LuaApi.Raw.lua_next s (LuaApi.c defaults))) 0)
+            (while (!= (LuaApi.integer (LuaApi.next s (LuaApi.c defaults))) 0)
               (do
                 (let value (LuaApi.top s))
                 (let key (- value 1))
@@ -195,7 +195,7 @@
                     (LuaApi.table s 0 8)
                     (let nested (LuaApi.top s))
                     (LuaApi.Raw.lua_pushnil s)
-                    (while (!= (LuaApi.integer (LuaApi.Raw.lua_next s (LuaApi.c value))) 0)
+                    (while (!= (LuaApi.integer (LuaApi.next s (LuaApi.c value))) 0)
                       (do
                         (let item (LuaApi.top s))
                         (let name (- item 1))
@@ -214,7 +214,7 @@
         (if (== (LuaApi.type_at s user) 5)
           (do
             (LuaApi.Raw.lua_pushnil s)
-            (while (!= (LuaApi.integer (LuaApi.Raw.lua_next s (LuaApi.c user))) 0)
+            (while (!= (LuaApi.integer (LuaApi.next s (LuaApi.c user))) 0)
               (do
                 (let value (LuaApi.top s))
                 (let key (- value 1))
@@ -237,7 +237,7 @@
         (let keys (LuaApi.top s))
         (let (mut count) 0)
         (LuaApi.Raw.lua_pushnil s)
-        (while (!= (LuaApi.integer (LuaApi.Raw.lua_next s (LuaApi.c target))) 0)
+        (while (!= (LuaApi.integer (LuaApi.next s (LuaApi.c target))) 0)
           (do
             (set count (+ count 1))
             (PV.duplicate s -2)
@@ -248,7 +248,7 @@
           (do
             (PV.rawget s keys i)
             (LuaApi.Raw.lua_pushnil s)
-            (LuaApi.Raw.lua_rawset s (LuaApi.c target))
+            (LuaApi.rawset s (LuaApi.c target))
             (set i (+ i 1))))
         (LuaApi.pop s 1)))
 
@@ -339,7 +339,7 @@
                        (schema Int) (descriptions Int)) (returns Unit) (errors (:preview String))
       (do
         (LuaApi.Raw.lua_pushnil s)
-        (while (!= (LuaApi.integer (LuaApi.Raw.lua_next s (LuaApi.c schema))) 0)
+        (while (!= (LuaApi.integer (LuaApi.next s (LuaApi.c schema))) 0)
           (do
             (let cell (LuaApi.top s))
             (let key (- cell 1))

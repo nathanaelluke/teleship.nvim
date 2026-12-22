@@ -1,6 +1,6 @@
 ; Telescope entries: stack primitives on the shared LuaJIT ABI.
 (add
-  (fn em_c ((n Int)) (returns Std.Foreign.C.Int) (Std.Foreign.C.Int.from_int n))
+  (fn em_c ((n Int)) (returns Std.Foreign.C.Int) (LuaApi.c n))
   (fn em_n ((n Std.Foreign.C.Int)) (returns Int) (Std.Foreign.C.Int.to_int n))
   (fn em_top ((l Std.Foreign.C.VoidPtr)) (returns Int) (em_n (LuaApi.Raw.lua_gettop l)))
   (fn em_set ((l Std.Foreign.C.VoidPtr) (n Int)) (returns Unit) (LuaApi.Raw.lua_settop l (em_c n)))
@@ -20,9 +20,9 @@
     (if (!= (em_kind l idx) 5)
       (do (LuaApi.push l "Telescope: expected a table for this operation") (error :entry_callback))))
   (fn em_copy ((l Std.Foreign.C.VoidPtr) (table Int) (key String) (source Int)) (returns Unit)
-    (do (em_target l table) (LuaApi.push l key) (em_dup l source) (LuaApi.Raw.lua_rawset l (em_c table))))
+    (do (em_target l table) (LuaApi.push l key) (em_dup l source) (LuaApi.rawset l (em_c table))))
   (fn em_move ((l Std.Foreign.C.VoidPtr) (table Int) (key String) (source Int) (field String)) (returns Unit)
-    (do (em_target l table) (LuaApi.push l key) (em_get l source field) (LuaApi.Raw.lua_rawset l (em_c table))))
+    (do (em_target l table) (LuaApi.push l key) (em_get l source field) (LuaApi.rawset l (em_c table))))
   (fn em_is ((l Std.Foreign.C.VoidPtr) (source Int) (key String)) (returns Bool)
     (do
       (LuaApi.push l key)
@@ -48,7 +48,7 @@
     (do
       (LuaApi.push l name)
       (em_bind l opcode loader 0 0)
-      (LuaApi.Raw.lua_rawset l (em_c module))))
+      (LuaApi.rawset l (em_c module))))
   (fn em_loader ((l Std.Foreign.C.VoidPtr)) (returns Int)
     (do
       ; lua_Debug lives only on this Lua stack and never escapes the call.
@@ -69,11 +69,11 @@
     (do (em_get l src name) (em_top l)))
   (fn em_geti ((l Std.Foreign.C.VoidPtr) (src Int) (key Int)) (returns Int)
     (do
-      (if (== (em_kind l src) 5) (LuaApi.Raw.lua_rawgeti l (em_c src) (em_c key))
+      (if (== (em_kind l src) 5) (LuaApi.rawgeti l (em_c src) (em_c key))
         (do (LuaApi.Raw.lua_pushinteger l key) (em_lookup l src)))
       (em_top l)))
   (fn em_puti ((l Std.Foreign.C.VoidPtr) (src Int) (key Int)) (returns Unit)
-    (do (em_target l src) (LuaApi.Raw.lua_rawseti l (em_c src) (em_c key))))
+    (do (em_target l src) (LuaApi.rawseti l (em_c src) (em_c key))))
   (fn em_int ((l Std.Foreign.C.VoidPtr) (idx Int)) (returns Int)
     (LuaApi.safe_lua_int l idx))
   (fn em_len ((l Std.Foreign.C.VoidPtr) (idx Int)) (returns Int)
@@ -93,9 +93,9 @@
       (em_set l -2)
       value))
   (fn em_boolean ((l Std.Foreign.C.VoidPtr) (src Int) (name String) (value Bool)) (returns Unit)
-    (do (em_target l src) (LuaApi.push l name) (LuaApi.boolean l value) (LuaApi.Raw.lua_rawset l (em_c src))))
+    (do (em_target l src) (LuaApi.push l name) (LuaApi.boolean l value) (LuaApi.rawset l (em_c src))))
   (fn em_number ((l Std.Foreign.C.VoidPtr) (src Int) (name String) (value Int)) (returns Unit)
-    (do (em_target l src) (LuaApi.push l name) (LuaApi.Raw.lua_pushinteger l value) (LuaApi.Raw.lua_rawset l (em_c src))))
+    (do (em_target l src) (LuaApi.push l name) (LuaApi.Raw.lua_pushinteger l value) (LuaApi.rawset l (em_c src))))
   (fn em_pushhex ((l Std.Foreign.C.VoidPtr) (hex String)) (returns Unit)
     (LuaApi.Raw.lua_pushlstring l (entry_bytes hex)))
   (fn em_hex ((l Std.Foreign.C.VoidPtr) (idx Int)) (returns String)
@@ -116,7 +116,7 @@
       (em_set l -2)
       value))
   (fn em_hset ((l Std.Foreign.C.VoidPtr) (src Int) (key String) (hex String)) (returns Unit)
-    (do (em_target l src) (LuaApi.push l key) (em_pushhex l hex) (LuaApi.Raw.lua_rawset l (em_c src))))
+    (do (em_target l src) (LuaApi.push l key) (em_pushhex l hex) (LuaApi.rawset l (em_c src))))
   (fn em_store_top ((l Std.Foreign.C.VoidPtr) (src Int) (name String)) (returns Unit)
     (do (em_copy l src name (em_top l)) (em_set l -2)))
   (fn em_result ((l Std.Foreign.C.VoidPtr) (mark Int) (idx Int)) (returns Unit)

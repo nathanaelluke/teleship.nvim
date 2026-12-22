@@ -6,7 +6,7 @@
       (LuaApi.push l field)
       (if (== number "") (LuaApi.Raw.lua_pushnil l)
         (do (em_get l -10002 "tonumber") (LuaApi.push l number) (em_call l 1 1)))
-      (LuaApi.Raw.lua_rawset l (em_c 1))))
+      (LuaApi.rawset l (em_c 1))))
   ; The JSON finder already knows the byte boundaries of a colon-bearing
   ; path. Keep these details out of the public row and release them with it.
   ; Parsing still happens lazily, after the user's entry_index override.
@@ -14,7 +14,7 @@
     (if (== (em_kind l 2) 5)
       (do
         (LuaApi.push l "__telescope_grep_record")
-        (LuaApi.Raw.lua_rawget l (em_c 2))
+        (LuaApi.rawget l (em_c 2))
         (if (&& (== (em_kind l -1) 4) (!= (em_n (LuaApi.Raw.lua_rawequal l (em_c 1) (em_c -1))) 0))
           (do
             (let matches (em_field l -10006 "matches"))
@@ -28,7 +28,7 @@
                 (em_copy l -10006 "matches" matches)))
             (em_dup l row)
             (em_dup l 2)
-            (LuaApi.Raw.lua_rawset l (em_c matches))))
+            (LuaApi.rawset l (em_c matches))))
         (em_set l row))))
   (fn em_decoded_grep ((l Std.Foreign.C.VoidPtr) (value Int)) (returns Bool)
     (do
@@ -37,7 +37,7 @@
       (if (== (em_kind l matches) 5)
         (do
           (em_dup l 1)
-          (LuaApi.Raw.lua_rawget l (em_c matches))
+          (LuaApi.rawget l (em_c matches))
           (let record (em_top l))
           (if (== (em_kind l record) 5)
             (do
@@ -102,7 +102,7 @@
       (do
         (let mt (em_field l -10006 "mt"))
         (em_dup l 2)
-        (LuaApi.Raw.lua_rawget l (em_c mt))
+        (LuaApi.rawget l (em_c mt))
         (if (em_truth l -1) 1
           (do
             (em_set l 2)
@@ -112,10 +112,10 @@
                   (em_get l 1 "text")
                   (if (|| (em_is l 2 "ordinal") (em_is l 2 "value")
                           (&& (Std.Bool.not grep) (em_is l 2 "filename")))
-                    (LuaApi.Raw.lua_rawgeti l (em_c 1) (em_c 1))
+                    (LuaApi.rawgeti l (em_c 1) (em_c 1))
                     (if (&& grep (|| (em_is l 2 "filename") (em_is l 2 "lnum")
                                      (em_is l 2 "col") (em_is l 2 "text")))
-                      (do (em_parse_grep l) (em_dup l 2) (LuaApi.Raw.lua_rawget l (em_c 1)))
+                      (do (em_parse_grep l) (em_dup l 2) (LuaApi.rawget l (em_c 1)))
                       (LuaApi.Raw.lua_pushnil l))))
                 1)))))))
   (fn em_file_row ((l Std.Foreign.C.VoidPtr)) (returns Int)
@@ -187,7 +187,7 @@
       (if (== (em_kind l buf) 0)
         (do (em_set l -2) (LuaApi.Raw.lua_pushinteger l 0)))
       (em_dup l buf)
-      (LuaApi.Raw.lua_rawget l (em_c cache))
+      (LuaApi.rawget l (em_c cache))
       (if (Std.Bool.not (em_truth l -1))
         (do
           (em_set l -2)
@@ -196,7 +196,7 @@
           (em_call l 1 1)
           (em_dup l buf)
           (em_dup l (+ buf 1))
-          (LuaApi.Raw.lua_rawset l (em_c cache))))
+          (LuaApi.rawset l (em_c cache))))
       (let explicit (em_field l item "filename"))
       (em_result l mark (if (== (em_kind l explicit) 0) (+ buf 1) explicit))
       (+ mark 1)))
@@ -220,7 +220,17 @@
       (let hidden (em_flag l -10006 "hidden" false))
       (em_copy l fields "value" 1)
       (em_copy l fields "filename" file)
-      (em_hset l fields "ordinal" (entry_search_key (em_hex l file) (em_hex_field l 1 "text") (em_boolhex hidden)))
+      (LuaApi.push l "ordinal")
+      (if hidden (LuaApi.push l "") (em_dup l file))
+      (LuaApi.push l " ")
+      (let text (em_field l 1 "text"))
+      (if (&& (== (em_kind l text) 4) (== (em_kind l file) 4))
+        (LuaApi.concat l (em_c 3))
+        (do
+          (let key (entry_search_key (em_hex l file) (em_hex_field l 1 "text") (em_boolhex hidden)))
+          (em_set l (- text 3))
+          (em_pushhex l key)))
+      (LuaApi.rawset l (em_c fields))
       (em_move l fields "display" -10006 "display")
       (for (key ["bufnr" "lnum" "col" "text" "start" "finish"]) (em_move l fields key 1 key))
       (em_default l fields -10005)))

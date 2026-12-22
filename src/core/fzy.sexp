@@ -1,7 +1,6 @@
 ; Telescope's fzy algorithm, after Seth Warn's Lua port of John Hawthorn's fzy.
 ; Inputs are raw Lua byte strings. All indices in the algorithm are
-; zero-based; the public positions are one-based bytes. The worker transport
-; alone still carries lowercase hex and decodes it on entry.
+; zero-based; the public positions are one-based bytes.
 (add
   (fn fzy_octet ((text Std.Bytes) (i Int)) (returns Int)
     (Std.Byte.to_int (Std.Bytes.at text i)))
@@ -26,21 +25,6 @@
             (do (set i (+ i 1)) (set j (+ j 1)))
             ())))
       (== i n)))
-
-  ; Oversized source lines still permit a subsequence test. Each frame
-  ; consumes at least one complete chunk and returns the two byte offsets;
-  ; there is no server-side session to invalidate on cancellation.
-  (fn fzy_scan ((a Std.Bytes) (b Std.Bytes) (n Int) (m Int)) (returns String)
-    (do
-      (let (mut i) 0)
-      (let (mut j) 0)
-      (while (&& (< i n) (< j m))
-        (do
-          (let wanted (fzy_fold (fzy_octet a i)))
-          (while (&& (< j m) (!= wanted (fzy_fold (fzy_octet b j))))
-            (set j (+ j 1)))
-          (if (< j m) (do (set i (+ i 1)) (set j (+ j 1))))))
-      (++ (Std.Int.to_string i) (++ ":" (Std.Int.to_string j)))))
 
   (fn fzy_bonus ((previous Int) (current Int) (separator Int)) (returns Std.Float)
     (if (== previous separator)
@@ -95,12 +79,6 @@
           (Std.String.Buf.push_int output (Std.Array.Buf.at reversed remaining))
           (if (> remaining 0) (Std.String.Buf.push_str output ",") ())))
       (Std.String.Buf.freeze output)))
-
-  (fn fzy_result ((operation String) (score String) (positions String)) (returns String)
-    (match operation
-      ("score" score)
-      ("positions" positions)
-      (_ (++ score (++ ";" positions)))))
 
   ; D (ends in a match) and M (best prefix) need only one row each. Save the
   ; previous row's two diagonal values before updating each cell in place.
@@ -175,52 +153,4 @@
         (if (fzy_unscored n m) 1.0
           (if (== n m) 0.0
             (/ 1.0 (+ (fzy_compute a b separator n m false (Std.Bytes.Buf.new)) 10.25))))
-        -1.0)))
-
-  (fn fzy_request ((operation String) (hex_a String) (hex_b String) (separator Int)) (returns String)
-    (do
-      (let a (ngram_decode hex_a))
-      (let b (ngram_decode hex_b))
-      (let n (Std.Bytes.len a))
-      (let m (Std.Bytes.len b))
-      ; Upstream score/positions trust the caller to check has_match first.
-      ; Equal-length nonempty inputs therefore get inf/1..n even when unequal.
-      (match operation
-        ("scan" (fzy_scan a b n m))
-        ("match" (if (fzy_has_match a b n m) "true" "false"))
-        ("rank" (Std.Float.to_string (fzy_rank a b separator)))
-        (_
-          (if (fzy_unscored n m)
-            (fzy_result operation "-inf" "")
-            (if (== n m)
-              (fzy_result operation "inf" (if (== operation "score") "" (fzy_consecutive n)))
-              (if (fzy_has_match a b n m)
-                (do
-                  (let need_trace (!= operation "score"))
-                  (let trace (Std.Bytes.Buf.new (~capacity (if need_trace (* n m) 0))))
-                  (let score (fzy_compute a b separator n m need_trace trace))
-                  (fzy_result operation
-                    (if (== operation "positions") "" (Std.Float.to_string score))
-                    (if need_trace (fzy_traceback trace n m) "")))
-                (fzy_result operation "-inf" ""))))))))
-
-  ; Stable order for tied scores; report the original one-based entry indices.
-  (type FzyCandidate (record (.index Int) (.score Std.Float)))
-  (fn fzy_batch ((hex_a String) (items (Std.Array String)) (separator Int)) (returns String)
-    (do
-      (let a (ngram_decode hex_a))
-      (let scores (Std.Array.Buf.new (~capacity (Std.Array.len items))))
-      (let (mut i) 0)
-      (for (line items)
-        (do
-          (set i (+ i 1))
-          (let score (fzy_rank a (ngram_decode line) separator))
-          (if (>= score 0.0)
-            (Std.Array.Buf.push scores (FzyCandidate .index i .score score)))))
-      (let sorted (Std.Array.sort_by (Std.Array.Buf.freeze scores) (~by (fn (item) (.score item)))))
-      (let out (Std.String.Buf.new))
-      (for (item sorted)
-        (do
-          (if (Std.Bool.not (Std.String.Buf.is_empty out)) (Std.String.Buf.push_str out ","))
-          (Std.String.Buf.push_int out (.index item))))
-      (Std.String.Buf.freeze out))))
+        -1.0))))

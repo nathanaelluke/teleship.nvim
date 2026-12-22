@@ -24,6 +24,9 @@ failed=""
 for test in files picker canonical config config-faults preview preview-lifecycle live-grep grep-string grep-options public-files public-grep editor-sources editor-pickers more-pickers colors lifetime help health self-sources; do
   "$NVIM" --headless -u NONE -i NONE --cmd 'lua vim.opt.rtp:prepend(vim.env.TELESCOPE_TEST_RTP)' -l "$here/$test.lua" || failed="$failed $test"
 done
+SHIP_GC=stress TELESCOPE_TEST_SOURCE="$here/../src" "$NVIM" --headless -u NONE -i NONE \
+  --cmd 'lua vim.opt.rtp:prepend(vim.env.TELESCOPE_TEST_RTP)' -l "$here/errors.lua" > "$tmp/errors" 2>&1 || failed="$failed errors"
+if ! grep '^PASS: ' "$tmp/errors"; then tail -20 "$tmp/errors" >&2; failed="$failed errors"; fi
 if [ -n "$failed" ]; then
   echo "Failed regressions:$failed" >&2
   exit 1

@@ -189,17 +189,4 @@
           (LuaApi.get_field l -1 "wrap")
           (NativePicker.push_value l slot)
           (let _ (LuaApi.call l 1 0))))
-      (NativePicker.set_top l base)))
-  ; For non-public sources wanting the same launch behavior. The supplied
-  ; table may be at any stack index, or pass zero to construct fresh opts.
-  (fn native_builtin_options ((l Std.Foreign.C.VoidPtr) (name String) (options Int))
-    (returns Int) (errors :callback)
-    (do
-      (let slot (NativePicker.finder_absolute l options))
-      (if (Std.Bool.not (NativePicker.require_module l "telescope._builtin_options")) (error :callback))
-      (LuaApi.get_field l -1 "apply")
-      (NativePicker.erase l -2)
-      (LuaApi.push l name)
-      (if (== slot 0) (LuaApi.Raw.lua_pushnil l) (NativePicker.push_value l slot))
-      (if (Std.Bool.not (LuaApi.call l 2 1)) (error :callback))
-      (LuaApi.top l))))
+      (NativePicker.set_top l base))))

@@ -132,8 +132,6 @@
                 (Std.Array.Buf.push glyphs (if (&& (>= idx 0) (< idx (Std.Array.len source)))
                   (Std.Array.at source idx) (V.Str "")))))
             (V.Arr (Std.Array.Buf.take glyphs))))))
-    (fn title ((opts V) (key String) (fallback String)) (returns String)
-      (match (TelescopeRpc.get opts key) ((V.Bool false) "") ((V.Str s) s) (_ fallback)))
     (fn per_window ((obj V) (name String)) (returns V)
       (match obj
         ((V.Map _)
@@ -314,8 +312,4 @@
           .results (window grid rows data 2 style opts "results" result (Std.Array.at theme 9))
           .preview (if (== (Std.Array.at data 1) "show")
             (Std.Option.Some (window grid rows data 3 style opts "preview" "Preview" (Std.Array.at theme 10)))
-            Std.Option.None))))
-    (fn config ((grid Grid) (opts V) (label String)) (returns Plan)
-      (errors (:invalid String))
-      (do (let request (prepare grid opts))
-        (finish request (calculate (.fields request)) label)))))
+            Std.Option.None))))))

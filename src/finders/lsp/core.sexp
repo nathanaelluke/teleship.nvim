@@ -183,8 +183,6 @@
       (_ (LuaApi.finish raw (LspBridge.dispatch raw)))))
   (fn luaopen_telescope_builtin___lsp ((raw Int)) (returns Int)
     (LuaApi.finish raw (LspBridge.aliases raw)))
-  (fn native_lsp_install ((l Std.Foreign.C.VoidPtr) (module Int)) (returns Unit)
-    (if (Std.Bool.not (NativePicker.ls_aliases l module true)) (LuaApi.pop l 1)))
   (fn native_lsp_roots ((raw Int)) (returns Int)
     (+ (+ (luaopen_telescope__builtin_options raw) (ship_cb_builtin_opts_inner raw))
        (+ (+ (luaopen_telescope__lsp_sources raw) (ship_cb_ls_inner raw))

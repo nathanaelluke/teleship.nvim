@@ -185,27 +185,6 @@
               (git_hex data (+ ref 1) author) (git_hex data (+ author 1) upstream)
               (git_hex data (+ upstream 1) n)] (~sep ":")))))))
 
-  (fn git_picker_rows ((kind String) (remote Bool) (lines (Std.Array String))) (returns String)
-    (do
-      (let out (Std.String.Buf.new))
-      (let (mut i) 0)
-      (let (mut valid) true)
-      (while (&& valid (< i (Std.Array.len lines)))
-        (do
-          (let line (Std.Array.at lines i))
-          (if (hex_payload line)
-            (do
-              (let fields (match kind
-                ("branches" (git_picker_branch line remote))
-                ("commits" (entry_commit line))
-                ("stash" (entry_stash line))
-                (_ "-")))
-              (Std.String.Buf.push_str out fields)
-              (Std.String.Buf.push_str out ";"))
-            (set valid false))
-          (set i (+ i 1))))
-      (if valid (++ "ok\t" (Std.String.Buf.freeze out)) "err\tinvalid git picker record")))
-
   (fn git_picker_delete ((refs (Std.Array String))) (returns String)
     (do
       (let (mut valid) (> (Std.Array.len refs) 0))
@@ -217,13 +196,4 @@
           (set i (+ i 1))))
       (if valid
         (git_plan true (Std.Array.append [(git_enc "branch") (git_enc "-D") (git_enc "--")] refs))
-        "err\tmissing or invalid Git branch")))
-
-  (fn git_picker_reply ((fields (Std.Array String))) (returns String)
-    (match fields
-      (["delete" (.. refs)] (git_picker_delete refs))
-      (["title" title] (git_picker_title title))
-      (["keys" title] (git_picker_keys title))
-      (["args" kind arg other] (git_picker_args kind arg other))
-      (["rows" kind remote (.. lines)] (git_picker_rows kind (== remote "1") lines))
-      (_ "err\tinvalid git picker fields"))))
+        "err\tmissing or invalid Git branch"))))

@@ -298,7 +298,7 @@
         (if append
           (do
             (input_line l) (push_value l 2)
-            (A.Raw.lua_concat l (A.c 2)) (A.Raw.lua_replace l (A.c 2))))
+            (A.concat l (A.c 2)) (A.Raw.lua_replace l (A.c 2))))
         (write_prompt l 2)
         (prompt_icon l)
         (submit_prompt l)

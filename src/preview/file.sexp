@@ -61,14 +61,16 @@
         (LuaApi.table s 0 0)
         (let lines (LuaApi.top s))
         (LuaApi.table s 0 2)
-        (let state (split_some s (LuaApi.top s) bytes lines opts -1))
+        (let state (split_some s (LuaApi.top s) bytes lines opts -1 0))
         (LuaApi.pop s 1)
         (if (!= state 0) (LuaApi.pop s 1))
         (== state 0)))
     ; Appends lines to the table at `lines`, resuming from ctx.split_at. With a
     ; nonnegative budget (ns) it stops early and returns 2 so a huge file does
     ; not hold up the event loop; 1 means the preview timeout passed.
-    (fn split_some ((s Std.Foreign.C.VoidPtr) (ctx Int) (bytes Std.Bytes) (lines Int) (opts Int) (budget Int))
+    ; `source` is the address of the same bytes in a Lua string, or 0. Lines
+    ; are then made from it directly instead of through a copy each.
+    (fn split_some ((s Std.Foreign.C.VoidPtr) (ctx Int) (bytes Std.Bytes) (lines Int) (opts Int) (budget Int) (source Int))
       (returns Int)
       (do
         (let preview (push_options s opts))
@@ -76,6 +78,7 @@
         (LuaApi.pop s 1)
         (let start (PreviewSource.int_option s opts "start_time" (time s)))
         (let encoding (PreviewSource.str_option s opts "file_encoding" ""))
+        (let direct (&& (!= source 0) (== encoding "")))
         (let count (Std.Bytes.len bytes))
         (let view (Std.Bytes.raw_slice bytes))
         (let (mut first) (PreviewSource.int_option s ctx "split_at" 0))
@@ -89,8 +92,9 @@
             (let i (Std.Bytes.Slice.find_byte view (Std.Byte.from_int 10) first))
             (if (|| (< i 0) (>= i count)) (break))
             (let end (if (&& (> i first) (== (Std.Byte.to_int (Std.Bytes.at bytes (- i 1))) 13)) (- i 1) i))
-            (encoded_line s (Std.Bytes.Slice.take (Std.Bytes.Slice.drop bytes (~count first))
-              (~count (- end first))) encoding)
+            (if direct (LuaApi.push_span s (+ source first) (- end first))
+              (encoded_line s (Std.Bytes.Slice.take (Std.Bytes.Slice.drop bytes (~count first))
+                (~count (- end first))) encoding))
             (set n (+ n 1))
             (PV.put s lines n)
             (set first (+ i 1))

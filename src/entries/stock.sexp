@@ -212,7 +212,8 @@
     (do
       (let kind (em_number_field l -10006 "kind" 0))
       (em_set l (if (== kind 36) 2 1))
-      (let fields (em_table l 0 12))
+      ; The tags picker passes a decoded record of its own, which becomes the entry.
+      (let fields (if (&& (== kind 36) (== (em_kind l 2) 5)) 2 (em_table l 0 12)))
       (em_move l fields "display" -10006 "display")
       (let accepted
         (if (<= kind 23) (em_git_entry l kind fields)

@@ -21,7 +21,7 @@
             (let (mut position) 1)
             (for (i inds)
               (do
-                (let path (Std.Array.at (.entries result) (- (worker_int i) 1)))
+                (let path (Std.Array.at (.entries result) (- (decimal i) 1)))
                 (PV.push_bytes s (Std.Bytes.Slice.drop path (~count 0)))
                 (PV.put s -2 position)
                 (set position (+ position 1))))

@@ -19,7 +19,7 @@
         result))
     (fn lookup ((s Std.Foreign.C.VoidPtr) (index Int) (key String)) (returns Unit)
       (if (== (LuaApi.type_at s index) 5)
-        (do (LuaApi.push s key) (LuaApi.Raw.lua_rawget s (LuaApi.c index)))
+        (do (LuaApi.push s key) (LuaApi.rawget s (LuaApi.c index)))
         (LuaApi.Raw.lua_pushnil s)))
     (fn text_opt ((s Std.Foreign.C.VoidPtr) (index Int) (key String)) (returns (Std.Option String))
       (do

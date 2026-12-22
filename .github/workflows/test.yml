@@ -13,8 +13,8 @@ jobs:
           persist-credentials: false
       - uses: actions/cache@55cc8345863c7cc4c66a329aec7e433d2d1c52a9 # v6.1.0
         with:
-          path: ${{ runner.temp }}/ship-nightly.tar.gz
-          key: ship-source-${{ hashFiles('tools/ci-build.sh') }}
+          path: ${{ runner.temp }}/ship/ship.tar.gz
+          key: ship-nightly-${{ hashFiles('tools/sdk.sh') }}
       - run: sudo apt-get update && sudo apt-get install -y clang llvm lld libsqlite3-dev
       - run: sh tools/ci-build.sh
       - run: sh test/install.sh

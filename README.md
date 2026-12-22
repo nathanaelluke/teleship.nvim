@@ -12,6 +12,12 @@ replace `nvim-telescope/telescope.nvim` with this spec. keep your `opts`, keymap
 { "nathanaelluke/teleship.nvim", version = "*", build = "sh build.sh .", opts = {} }
 ```
 
+using telescope extensions? add this too. most of them pull in the original, and lazy.nvim can end up loading that one instead.
+
+```lua
+{ "nvim-telescope/telescope.nvim", enabled = false }
+```
+
 ## requirements
 
 - Neovim 0.11+
@@ -26,4 +32,4 @@ replace `nvim-telescope/telescope.nvim` with this spec. keep your `opts`, keymap
 
 for [published releases](https://github.com/nathanaelluke/teleship.nvim/releases), `build.sh` downloads the binary for your system and checks its SHA-256.
 
-to [build from source](tools/BUILD.md), use [Ship nightly](https://ship-lang.dev/download/) `c22fa7bb3bd2043d531ec18d87b5b1bd` (2026-12-15).
+to [build from source](tools/BUILD.md), use [Ship nightly](https://ship-lang.dev/download/) `e98ead44b84159b0f4e50be1944b5895` (2026-12-20).

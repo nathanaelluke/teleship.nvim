@@ -1,18 +1,15 @@
-*teleship.txt*        Telescope built entirely in Ship
+*teleship.txt*        telescope.nvim, ported to Ship
 
                                                                      *teleship*
-Use this native runtime instead of the original Telescope. Add the directory
-to 'runtimepath' before calling require("telescope").setup({}) in your config.
-Simply adding it to 'runtimepath' does not register commands: stock Neovim
-does not auto-discover native plugin binaries.
+Use this instead of the original Telescope, not alongside it. The Lua API,
+the `:Telescope` command, options, mappings and extensions are the same, so
+|telescope.nvim| is the reference for all of them. Start with >vim
+    :Telescope find_files
+    :Telescope live_grep
+<
+live_grep and grep_string need ripgrep. Git pickers need Git. Run
+`:checkhealth telescope` if something is missing.
 
-Tested on Linux x86-64 with Neovim 0.11.5. The native runtime includes one
-Ship shared library, its native module symlinks, and static help/data.
-Unchanged user callbacks and third-party extensions can use the Lua-facing
-Telescope interface; the port uses Neovim's existing LuaJIT API.
-
-Use |:Telescope| find_files and |:Telescope| live_grep. You need ripgrep
-for grep and Git for Git pickers. See |telescope.nvim| for upstream reference
-documentation and README.md for the build process.
+Requires Neovim 0.11+ on Linux or macOS, x86-64 or ARM64.
 
 vim:tw=78:ts=8:ft=help:norl:

@@ -114,31 +114,69 @@
       (em_stock_layout l kind ctx specs)
       (em_closure l 41 1 ctx)
       (em_store_top l ctx "display")
+      (em_share l ctx)
       (em_closure l 40 1 ctx)
       1))
-  (fn em_git_entry ((l Std.Foreign.C.VoidPtr) (kind Int) (fields Int)) (returns Bool)
+  ; fields[key] = bytes from..to of the line in slot 1.
+  (fn em_part ((l Std.Foreign.C.VoidPtr) (fields Int) (key String) (from Int) (to Int)) (returns Unit)
+    (do
+      (LuaApi.push l key)
+      (LuaApi.push_span l (+ (LuaApi.address l 1) from) (if (> to from) (- to from) 0))
+      (LuaApi.rawset l (LuaApi.c fields))))
+  ; "sha message", as string.match(line, "([^ ]+) (.+)") splits it.
+  (fn em_commit_entry ((l Std.Foreign.C.VoidPtr) (fields Int)) (returns Bool)
+    (do
+      (let line (LuaApi.bytes l 1))
+      (let size (Std.Bytes.len line))
+      (let (mut start) 0)
+      (while (== (entry_chr line start) 32) (set start (+ start 1)))
+      (let space (entry_find line " " start))
+      (if (&& (> space start) (< (+ space 1) size))
+        (do
+          (em_part l fields "value" start space)
+          (em_part l fields "msg" (+ space 1) size)
+          (if (== start 0) (em_copy l fields "ordinal" 1) (em_part l fields "ordinal" start size)))
+        (do
+          (em_copy l fields "value" 1)
+          (em_scalar l fields "msg" "<empty commit message>")
+          (LuaApi.push l "ordinal")
+          (NativePicker.push_value l 1)
+          (LuaApi.push l " <empty commit message>")
+          (LuaApi.concat l (LuaApi.c 2))
+          (LuaApi.rawset l (LuaApi.c fields))))
+      (em_move l fields "current_file" -10005 "current_file")
+      (> size 0)))
+  ; "XY path" of git status --porcelain.
+  (fn em_status_entry ((l Std.Foreign.C.VoidPtr) (fields Int)) (returns Bool)
+    (do
+      (let line (LuaApi.bytes l 1))
+      (let size (Std.Bytes.len line))
+      (if (|| (<= size 3) (!= (entry_chr line 2) 32)) false
+        (do
+          (em_part l fields "value" 3 size)
+          (em_part l fields "status" 0 2)
+          (em_copy l fields "ordinal" 1)
+          (LuaApi.push l "path")
+          (let cwd (em_field l -10005 "cwd"))
+          (LuaApi.push l "/")
+          (LuaApi.push_span l (+ (LuaApi.address l 1) 3) (- size 3))
+          (if (== (LuaApi.type_at l cwd) 4) (LuaApi.concat l (LuaApi.c 3)))
+          (if (Std.Bool.not (&& (== (LuaApi.top l) cwd) (TelescopePath.tidy (LuaApi.bytes l cwd))))
+            (do
+              (NativePicker.set_top l (- cwd 1))
+              (em_pushhex l (em_join l (em_hex_field l -10005 "cwd") (entry_sub line 3 size)))))
+          (LuaApi.rawset l (LuaApi.c fields))
+          true))))
+  (fn em_stash_entry ((l Std.Foreign.C.VoidPtr) (fields Int)) (returns Bool)
     (do
       (let line (em_hex l 1))
-      (let parts (match kind (21 (entry_commit line)) (22 (entry_stash line)) (_ (entry_git_status line))))
+      (let parts (entry_stash line))
       (match (Std.String.split parts (~on ":"))
         ([a b c]
           (do
             (em_hset l fields "value" a)
-            (if (== kind 21)
-              (do
-                (em_hset l fields "msg" b)
-                (em_hset l fields "ordinal" c)
-                (em_move l fields "current_file" -10005 "current_file"))
-              (do
-                (if (!= b "-") (em_hset l fields "branch_name" b))
-                (if (!= c "-") (do (em_hset l fields "commit_info" c) (em_hset l fields "ordinal" c)))))
-            true))
-        ([status file]
-          (do
-            (em_hset l fields "value" file)
-            (em_hset l fields "status" status)
-            (em_copy l fields "ordinal" 1)
-            (em_hset l fields "path" (em_join l (em_hex_field l -10005 "cwd") file))
+            (if (!= b "-") (em_hset l fields "branch_name" b))
+            (if (!= c "-") (do (em_hset l fields "commit_info" c) (em_hset l fields "ordinal" c)))
             true))
         (_ false))))
   (fn em_git_column ((l Std.Foreign.C.VoidPtr) (items Int) (i Int) (code Int)) (returns Unit)
@@ -187,8 +225,9 @@
       (em_boolean l fields "valid" (!= name ""))
       (em_hset l fields "display" (++ (entry_pad name width false) (++ "203a20" short)))
       true))
-  ; "-" for a line that is no manual page of the wanted sections.
-  (fn em_manual ((l Std.Foreign.C.VoidPtr)) (returns String)
+  ; Where the parts of an apropos line end or start; the first is -1 for a line
+  ; that is no manual page of the wanted sections.
+  (fn em_manual ((l Std.Foreign.C.VoidPtr)) (returns (tuple Int Int Int Int Int))
     (do
       (let sections (em_field l -10005 "sections"))
       (let allowed (Std.Array.Buf.new))
@@ -201,40 +240,41 @@
             (set i (+ i 1)))))
       (NativePicker.set_top l (- sections 1))
       (entry_apropos (LuaApi.bytes l 1) (Std.Array.Buf.take allowed))))
-  (fn em_manual_entry ((l Std.Foreign.C.VoidPtr) (fields Int) (manual String)) (returns Bool)
-    (match (Std.String.split manual (~on ":"))
-      ([cmd keyword section description]
-       (do
-         (em_hset l fields "value" cmd)
-         (em_hset l fields "ordinal" cmd)
-         (em_hset l fields "description" description)
-         (em_hset l fields "keyword" keyword)
-         (em_hset l fields "section" section)
-         true))
-      (_ false)))
+  (fn em_manual_entry ((l Std.Foreign.C.VoidPtr) (fields Int) (name Int) (keyword Int) (open Int) (close Int) (about Int)) (returns Bool)
+    (do
+      (em_part l fields "value" 0 name)
+      (em_part l fields "ordinal" 0 name)
+      (em_part l fields "keyword" 0 keyword)
+      (em_part l fields "section" open close)
+      (em_part l fields "description" about (NativePicker.length l 1))
+      true))
   (fn em_stock_row ((l Std.Foreign.C.VoidPtr)) (returns Int)
     (do
       (let kind (em_number_field l -10006 "kind" 0))
       (NativePicker.set_top l (if (== kind 36) 2 1))
       ; The tags picker passes a decoded record of its own, which becomes the entry.
-      (let manual (if (== kind 25) (em_manual l) ""))
-      (if (== manual "-") (do (LuaApi.Raw.lua_pushnil l) 1)
+      (let (tuple name keyword open close about) (if (== kind 25) (em_manual l) (tuple 0 0 0 0 0)))
+      (if (< name 0) (do (LuaApi.Raw.lua_pushnil l) 1)
         (do
-          (let fields (if (&& (== kind 36) (== (LuaApi.type_at l 2) 5)) 2 (em_table l 0 12)))
-          (em_move l fields "display" -10006 "display")
+          (let fields (if (&& (== kind 36) (== (LuaApi.type_at l 2) 5)) 2 (em_table l 0 (if (<= kind 32) 8 12))))
           (let accepted
-            (if (<= kind 23) (em_git_entry l kind fields)
+            (if (<= kind 23)
+              (match kind (21 (em_commit_entry l fields)) (22 (em_stash_entry l fields)) (_ (em_status_entry l fields)))
               (match kind
                 (24 (em_package_entry l fields))
-                (25 (em_manual_entry l fields manual))
+                (25 (em_manual_entry l fields name keyword open close about))
                 (_ (if (<= kind 32) (em_editor_entry l kind fields) (em_location_entry l kind fields))))))
           (if accepted
             (if (== kind 36)
               (do
+                (em_move l fields "display" -10006 "display")
                 (let mt (em_field l -10006 "mt"))
                 (em_mt l fields mt)
                 1)
-              (em_default l fields -10005))
+              (do
+                (let shared (em_field l -10006 "shared"))
+                (if (== (LuaApi.type_at l shared) 5) (do (em_mt l fields shared) 1)
+                  (em_entry l fields shared (em_field l -10006 "display") -10005))))
             (if (== kind 29) 0 (do (LuaApi.Raw.lua_pushnil l) 1)))))))
   (fn em_stock_display ((l Std.Foreign.C.VoidPtr)) (returns Int)
     (do

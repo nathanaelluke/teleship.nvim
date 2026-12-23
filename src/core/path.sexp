@@ -268,9 +268,24 @@
                   (|| (== (entry_chr s 2) 47) (== (entry_chr s 2) 92)))
         (== (entry_chr s 0) 47)))
 
+    ; An absolute path that clean and canonical would leave as it is.
+    (fn tidy ((s Std.Bytes)) (returns Bool)
+      (do
+        (let last (- (Std.Bytes.len s) 1))
+        (let (mut i) 0)
+        (while (&& (< i last)
+                   (Std.Bool.not (&& (== (entry_chr s i) 47)
+                     (|| (== (entry_chr s (+ i 1)) 47) (== (entry_chr s (+ i 1)) 46) (== (entry_chr s (- i 1)) 46)))))
+          (set i (+ i 1)))
+        (&& (== (entry_chr s 0) 47) (== i last) (!= (entry_chr s last) 47))))
+
     ; Preserve leading ./ on relative display names. "/./" inside a path
     ; is simplified once; a parent traversal additionally folds components.
     (fn canonical ((raw String) (win Bool) (cwd String)) (returns String)
+      (if (&& (Std.Bool.not win) (Std.Bool.not (Std.Bytes.contains (entry_bytes raw) (~needle "/.")))
+              (Std.Bool.not (Std.Bytes.contains (entry_bytes raw) (~needle "../"))))
+        raw (simplify raw win cwd)))
+    (fn simplify ((raw String) (win Bool) (cwd String)) (returns String)
       (do
         (let s (entry_bytes raw))
         (let slash (sep win))

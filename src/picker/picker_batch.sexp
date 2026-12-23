@@ -189,8 +189,9 @@
     ; and "ordinal" runs no Lua code. .kind records which __index it is:
     ;   13/14 gen_from_file / gen_from_vimgrep: raw reads of ctx.mt (slot 7),
     ;         ordinal falls back to entry[1];
-    ;   3     set_default_entry_mt: raw read of the row's own fields table
-    ;         (slot 7, which must have no metatable), cached on the entry;
+    ;   3     set_default_entry_mt and rows of most stock makers: raw read of
+    ;         the fields table (slot 7, which must have no metatable), cached
+    ;         on the entry;
     ;   4     string rows: ordinal is entry[1];
     ;   42    tags: only "path" is computed.
     ; Any other metatable is .kind 99, read with the usual metamethods.
@@ -215,23 +216,11 @@
                   (let op (if (== (A.type_at l -1) 3) (at_int l -1) -1))
                   (let _ (A.Raw.lua_getupvalue l (A.c index) (A.c 3)))
                   (let opts (A.top l))
-                  (let plain_opts
-                    (if (|| (== (A.type_at l opts) 0) (|| (equal l opts 8) (is_false l opts))) true
-                      (if (!= (A.type_at l opts) 5) false
-                        (do
-                          (A.push l "entry_index")
-                          (A.rawget l (A.c opts))
-                          (let present (!= (A.type_at l -1) 0))
-                          (let truthy (at_bool l -1))
-                          (A.pop l 1)
-                          (if present (Std.Bool.not truthy)
-                            (if (!= (A.integer (A.Raw.lua_getmetatable l (A.c opts))) 0)
-                              (do (A.pop l 1) false)
-                              true))))))
+                  (let plain (|| (equal l opts 8) (S.plain_opts l opts)))
                   (let _ (A.Raw.lua_getupvalue l (A.c index) (A.c 4)))
                   (let ctx (A.top l))
-                  (if plain_opts (do (push_value l opts) (A.Raw.lua_replace l (A.c 8))))
-                  (if (Std.Bool.not plain_opts) false
+                  (if plain (do (push_value l opts) (A.Raw.lua_replace l (A.c 8))))
+                  (if (Std.Bool.not plain) false
                     (if (== op 3)
                       (if (|| (!= (A.type_at l ctx) 5)
                               (!= (A.integer (A.Raw.lua_getmetatable l (A.c ctx))) 0))
@@ -239,8 +228,10 @@
                         (do
                           (push_value l ctx)
                           (A.Raw.lua_replace l (A.c 7))
+                          (push_value l mt)
+                          (A.Raw.lua_replace l (A.c 6))
                           (set (.kind b) 3)
-                          (set (.cached b) false)
+                          (set (.cached b) true)
                           true))
                       (if (|| (== op 4) (== op 42))
                         (do

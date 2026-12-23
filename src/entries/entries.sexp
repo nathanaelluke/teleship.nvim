@@ -51,6 +51,31 @@
       (LuaApi.rawset l (LuaApi.c mt))
       (em_mt l row mt)
       1))
+  ; set_default_entry_mt for a whole maker. Its rows hold their own fields and
+  ; share this metatable, which finds the ones they have in common. Pushes nil
+  ; when opts.entry_index has to see every field first.
+  (fn em_shared ((l Std.Foreign.C.VoidPtr) (fields Int) (opts Int) (?loader Int (= -10004))) (returns Unit)
+    (if (Std.Bool.not (LuaSafe.plain_opts l opts)) (LuaApi.Raw.lua_pushnil l)
+      (do
+        (let mt (em_table l 0 1))
+        (LuaApi.push l "__index")
+        (em_bind l 3 loader opts fields)
+        (LuaApi.rawset l (LuaApi.c mt)))))
+  ; The finished entry for a row's fields, given the maker's shared metatable or nil.
+  (fn em_entry ((l Std.Foreign.C.VoidPtr) (fields Int) (shared Int) (display Int) (opts Int) (?loader Int (= -10004))) (returns Int)
+    (if (== (LuaApi.type_at l shared) 5) (do (em_mt l fields shared) 1)
+      (do
+        (LuaApi.push l "display")
+        (LuaApi.rawget l (LuaApi.c fields))
+        (if (== (LuaApi.type_at l -1) 0) (do (LuaApi.push l "display") (NativePicker.push_value l display) (LuaApi.rawset l (LuaApi.c fields))))
+        (em_default l fields opts ~loader (~capacity 4)))))
+  ; ctx.shared for a factory whose closure takes opts from slot 1.
+  (fn em_share ((l Std.Foreign.C.VoidPtr) (ctx Int)) (returns Unit)
+    (do
+      (let common (em_table l 0 1))
+      (em_move l common "display" ctx "display")
+      (em_shared l common 1)
+      (em_store_top l ctx "shared")))
   (fn em_strings ((l Std.Foreign.C.VoidPtr)) (returns Int)
     (do
       (NativePicker.set_top l 1)

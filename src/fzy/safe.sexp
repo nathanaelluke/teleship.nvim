@@ -70,6 +70,17 @@
             (LuaApi.push l "telescope.ship_safe_index")
             (NativePicker.push_value l -2)
             (LuaApi.rawset l (LuaApi.c -10000))))))
+    ; Whether a maker's options leave out entry_index, so that reading a field
+    ; of its rows runs no Lua code.
+    (fn plain_opts ((l Std.Foreign.C.VoidPtr) (opts Int)) (returns Bool)
+      (if (!= (LuaApi.type_at l opts) 5) (Std.Bool.not (NativePicker.at_bool l opts))
+        (do
+          (LuaApi.push l "entry_index")
+          (LuaApi.rawget l (LuaApi.c opts))
+          (let present (!= (LuaApi.type_at l -1) 0))
+          (let truthy (NativePicker.at_bool l -1))
+          (LuaApi.pop l 1)
+          (if present (Std.Bool.not truthy) (Std.Bool.not (LuaApi.has_metatable l (LuaApi.c opts)))))))
     ; The stock __index of gen_from_file (make_entry op 13), gen_from_string
     ; (op 4) and set_default_entry_mt (op 3) only does raw reads unless
     ; opts.entry_index is set or, for files, the key is "path". Resolve those
@@ -88,24 +99,10 @@
             (let op (if (== (LuaApi.type_at l -1) 3) (LuaApi.safe_lua_int l -1) -1))
             (let _ (LuaApi.Raw.lua_getupvalue l (LuaApi.c base) (LuaApi.c 3)))
             (let opts (LuaApi.top l))
-            (let opts_kind (LuaApi.type_at l opts))
-            (let plain_opts
-              (if (|| (== opts_kind 0) (&& (== opts_kind 1) (== (LuaApi.integer (LuaApi.Raw.lua_toboolean l (LuaApi.c opts))) 0)))
-                true
-                (if (!= opts_kind 5) false
-                  (do
-                    (LuaApi.push l "entry_index")
-                    (LuaApi.rawget l (LuaApi.c opts))
-                    (let raw_kind (LuaApi.type_at l -1))
-                    (let falsy (== (LuaApi.integer (LuaApi.Raw.lua_toboolean l (LuaApi.c -1))) 0))
-                    (LuaApi.pop l 1)
-                    (if (!= raw_kind 0) falsy
-                      (if (!= (LuaApi.integer (LuaApi.Raw.lua_getmetatable l (LuaApi.c opts))) 0)
-                        (do (LuaApi.pop l 1) false)
-                        true))))))
+            (let plain (plain_opts l opts))
             (let _ (LuaApi.Raw.lua_getupvalue l (LuaApi.c base) (LuaApi.c 4)))
             (let ctx (LuaApi.top l))
-            (if (|| (Std.Bool.not plain_opts) (|| (< op 3) (&& (> op 4) (!= op 13))))
+            (if (|| (Std.Bool.not plain) (|| (< op 3) (&& (> op 4) (!= op 13))))
               (do (LuaApi.Raw.lua_settop l (LuaApi.c base)) false)
             (if (== op 4)
               (do

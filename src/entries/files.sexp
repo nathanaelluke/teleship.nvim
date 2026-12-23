@@ -210,6 +210,7 @@
       (em_store_top l ctx "cache")
       (em_closure l 20 1 ctx)
       (em_store_top l ctx "display")
+      (em_share l ctx)
       (em_closure l 19 1 ctx)
       1))
   (fn em_quickfix_row ((l Std.Foreign.C.VoidPtr)) (returns Int)
@@ -218,28 +219,38 @@
       (let keys (em_quickfix_keys l -10006))
       (em_quickfix_make l 1 -10005 -10006 -10004 keys (em_flag l -10006 "hidden" false))))
   ; What every row needs, pushed once. Slots from the returned one on:
-  ; 0-10 field names, 11 the separator, 12 the display function, 13 the names
-  ; of buffers seen so far.
+  ; 0-9 field names, 10 the display function, 11 the names of buffers seen
+  ; so far, 12 the metatable of the rows.
   (fn em_quickfix_keys ((l Std.Foreign.C.VoidPtr) (ctx Int)) (returns Int)
     (do
       (let first (+ (LuaApi.top l) 1))
-      (for (key ["value" "filename" "ordinal" "display" "bufnr" "lnum" "col" "text" "start" "finish" "__index" " "])
+      (for (key ["value" "filename" "ordinal" "display" "bufnr" "lnum" "col" "text" "start" "finish"])
         (LuaApi.push l key))
       (em_get l ctx "display")
       (em_get l ctx "cache")
+      (em_get l ctx "shared")
       first))
   (fn em_key ((l Std.Foreign.C.VoidPtr) (src Int) (plain Bool) (key Int)) (returns Int)
     (do
       (NativePicker.push_value l key)
       (if plain (LuaApi.rawget l (LuaApi.c src)) (em_lookup l src))
       (LuaApi.top l)))
+  ; Push what to match in a row with a file and a text: "file text".
+  (fn em_search ((l Std.Foreign.C.VoidPtr) (file Int) (text Int) (hidden Bool)) (returns Unit)
+    (if (&& (== (LuaApi.type_at l text) 4) (|| hidden (== (LuaApi.type_at l file) 4)))
+      (do
+        (if hidden (LuaApi.push l "") (NativePicker.push_value l file))
+        (LuaApi.push l " ")
+        (NativePicker.push_value l text)
+        (LuaApi.concat l (LuaApi.c 3)))
+      (em_pushhex l (entry_search_key (em_hex l file) (em_hex l text) (em_boolhex hidden)))))
   ; Leaves the entry for `item` on top; the lists call this without going
   ; through Lua for every row.
   (fn em_quickfix_make ((l Std.Foreign.C.VoidPtr) (item Int) (opts Int) (ctx Int) (loader Int) (keys Int) (hidden Bool))
     (returns Int)
     (do
       (let plain (&& (== (LuaApi.type_at l item) 5) (Std.Bool.not (LuaApi.has_metatable l (LuaApi.c item)))))
-      (let cache (+ keys 13))
+      (let cache (+ keys 11))
       (let fields (em_table l 0 8))
       (let buf (em_key l item plain (+ keys 4)))
       (let numbered (!= (LuaApi.type_at l buf) 0))
@@ -261,15 +272,8 @@
       (NativeConfig.raw_put l fields keys item)
       (NativeConfig.raw_put l fields (+ keys 1) file)
       (NativePicker.push_value l (+ keys 2))
-      (if (&& (== (LuaApi.type_at l text) 4) (== (LuaApi.type_at l file) 4))
-        (do
-          (if hidden (LuaApi.push l "") (NativePicker.push_value l file))
-          (NativePicker.push_value l (+ keys 11))
-          (NativePicker.push_value l text)
-          (LuaApi.concat l (LuaApi.c 3)))
-        (em_pushhex l (entry_search_key (em_hex l file) (em_hex l text) (em_boolhex hidden))))
+      (em_search l file text hidden)
       (LuaApi.rawset l (LuaApi.c fields))
-      (NativeConfig.raw_put l fields (+ keys 3) (+ keys 12))
       (if numbered (NativeConfig.raw_put l fields (+ keys 4) buf))
       (if (!= (LuaApi.type_at l text) 0) (NativeConfig.raw_put l fields (+ keys 7) text))
       (for (n [5 6 8 9])
@@ -277,7 +281,7 @@
           (let value (em_key l item plain (+ keys n)))
           (if (!= (LuaApi.type_at l value) 0) (NativeConfig.raw_put l fields (+ keys n) value))
           (NativePicker.set_top l text)))
-      (em_default l fields opts (~loader loader) (~capacity 4))))
+      (em_entry l fields (+ keys 12) (+ keys 10) opts ~loader)))
   (fn em_quickfix_display ((l Std.Foreign.C.VoidPtr)) (returns Int)
     (do
       (NativePicker.set_top l 1)

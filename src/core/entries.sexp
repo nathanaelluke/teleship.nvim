@@ -179,18 +179,6 @@
       (let found (Std.Bytes.find (Std.Bytes.Slice.drop s (~count from)) (~needle needle)))
       (if (< found 0) -1 (+ from found))))
 
-  (fn entry_commit ((raw String)) (returns String)
-    (if (== raw "") "-"
-      (do
-        (let s (entry_bytes raw))
-        (let (mut start) 0)
-        (while (== (entry_chr s start) 32) (set start (+ start 1)))
-        (let space (entry_find s " " start))
-        (let ok (&& (> space start) (< (+ space 1) (Std.Bytes.len s))))
-        (let sha (if ok (entry_sub s start space) raw))
-        (let msg (if ok (entry_sub s (+ space 1) (Std.Bytes.len s)) (Std.Bytes.to_hex "<empty commit message>")))
-        (Std.String.join [sha msg (++ sha (++ "20" msg))] (~sep ":")))))
-
   (fn entry_stash_prefix ((c Int)) (returns Bool)
     (|| (== c 87) (== c 73) (== c 80) (== c 32) (== c 111) (== c 110) (== c 124) (== c 79)))
 
@@ -213,12 +201,6 @@
           (let branch (if (< split 0) "-" (entry_sub s (+ split 1) stop)))
           (let msg (if (< sep 0) "-" (entry_sub s (+ sep 2) n)))
           (Std.String.join [(entry_sub s 0 head) branch msg] (~sep ":"))))))
-
-  (fn entry_git_status ((raw String)) (returns String)
-    (do
-      (let s (entry_bytes raw))
-      (if (&& (> (Std.Bytes.len s) 3) (== (entry_chr s 2) 32))
-        (++ (entry_sub s 0 2) (++ ":" (entry_sub s 3 (Std.Bytes.len s)))) "-")))
 
   (fn entry_git_icon ((c Int)) (returns String)
     (do
@@ -253,21 +235,17 @@
       (Std.String.join [filename (++ buf (++ "203a20" filename)) indicator
                         (Std.Bytes.to_hex (Std.Int.to_string actual))] (~sep ":"))))
 
-  (fn entry_lsp ((file String) (message String) (hidden String)) (returns String)
+  ; Splits "[Kind] name" as string.match(s, "%[(.+)%]%s+(.*)") does. Returns
+  ; where the kind starts and ends and where the name starts, or -1.
+  (fn entry_lsp ((s Std.Bytes)) (returns (tuple Int Int Int))
     (do
-      (let s (entry_bytes message))
-      (let n (Std.Bytes.len s))
       (let first (entry_find s "[" 0))
-      (let (mut end) (- n 2))
+      (let (mut end) (- (Std.Bytes.len s) 2))
       (while (&& (> end (+ first 1))
                  (|| (!= (entry_chr s end) 93) (Std.Bool.not (entry_space (entry_chr s (+ end 1))))))
         (set end (- end 1)))
-      (if (|| (< first 0) (<= end (+ first 1))) "-"
-        (do
-          (let kind (entry_sub s (+ first 1) end))
-          (let name (entry_sub s (entry_skip_spaces s (+ end 1)) n))
-          (let prefix (if (== hidden "31") "" (++ file "20")))
-          (Std.String.join [kind name (++ prefix (++ name (++ "20" kind)))] (~sep ":"))))))
+      (if (|| (< first 0) (<= end (+ first 1))) (tuple -1 0 0)
+        (tuple (+ first 1) end (entry_skip_spaces s (+ end 1))))))
 
   ; apropos(1) commonly includes a comma-separated list of aliases and
   ; multiple manual sections in the keyword. Open the FIRST command only,
@@ -283,7 +261,7 @@
           (set i (+ i 1))))
       accepted))
 
-  (fn entry_apropos ((s Std.Bytes) (sections (Std.Array String))) (returns String)
+  (fn entry_apropos ((s Std.Bytes) (sections (Std.Array String))) (returns (tuple Int Int Int Int Int))
     (do
       (let n (Std.Bytes.len s))
       (let (mut open) (entry_find s "(" 0))
@@ -298,16 +276,14 @@
                                    (entry_space (entry_chr s (- dash 1)))
                                    (entry_space (entry_chr s (+ dash 1))))))
         (set dash (+ dash 1)))
-      (if (|| (< open 0) (< close 0) (>= (+ dash 1) n)) "-"
+      (if (|| (< open 0) (< close 0) (>= (+ dash 1) n)) (tuple -1 0 0 0 0)
         (do
           (let section (entry_sub s (+ open 1) close))
-          (if (Std.Bool.not (entry_section_ok section sections)) "-"
+          (if (Std.Bool.not (entry_section_ok section sections)) (tuple -1 0 0 0 0)
             (do
               (let first (entry_find s "," 0))
               (let cmd_end (if (&& (>= first 0) (< first open)) first (entry_unpad s open)))
-              (let keyword (entry_sub s 0 (entry_unpad s dash)))
-              (let desc (entry_sub s (entry_skip_spaces s (+ dash 1)) n))
-              (Std.String.join [(entry_sub s 0 cmd_end) keyword section desc] (~sep ":"))))))))
+              (tuple cmd_end (entry_unpad s dash) (+ open 1) close (entry_skip_spaces s (+ dash 1)))))))))
 
   ; Render control characters as printable text for the relevant picker.
   ; Literal ' ' is <Space> in a key mapping, but not in a register.

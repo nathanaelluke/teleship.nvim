@@ -50,14 +50,16 @@
       cwd))
   (fn em_join ((l Std.Foreign.C.VoidPtr) (cwd String) (raw String)) (returns String)
     (do
-      (let current (em_cwd l))
       (let value (if (== cwd "") raw (++ cwd (++ "2f" raw))))
       (let absolute
         (if (TelescopePath.absolute (entry_bytes value) false) value
           (do
             (let real (em_invoke l "uv" "fs_realpath" [value]))
-            (if (!= real "") real (++ current (++ "2f" value))))))
-      (TelescopePath.canonical (TelescopePath.clean (entry_bytes absolute) false false) false current)))
+            (if (!= real "") real (++ (em_cwd l) (++ "2f" value))))))
+      (let path (TelescopePath.clean (entry_bytes absolute) false false))
+      ; The current directory only matters to a path with ".." in it.
+      (TelescopePath.canonical path false
+        (if (Std.Bytes.contains (entry_bytes path) (~needle "..")) (em_cwd l) ""))))
   (fn em_spec ((l Std.Foreign.C.VoidPtr) (opts Int)) (returns Int)
     (do
       (em_get l opts "path_display")

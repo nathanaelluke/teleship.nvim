@@ -12,8 +12,8 @@ local function wrap(maker) return function(...) return maker(...) end end
 local function dump(picker)
   local rows = {}
   for i, entry in ipairs(picker.finder.results) do
-    local row = { raw = {} }
-    for key, value in pairs(entry) do row.raw[key] = type(value) == "function" and "function" or value end
+    -- Other fields are cached on the row once something, like drawing it, reads them.
+    local row = { raw = { rawget(entry, 1), rawget(entry, "index") } }
     for _, key in ipairs({ "value", "ordinal", "filename", "path", "lnum", "col", "text", "kind", "index", "valid" }) do
       row[key] = entry[key]
     end
@@ -87,5 +87,37 @@ for _, size in ipairs({ 40, 4000 }) do
     make.gen_from_ctags = stock
   end
 end
+
+-- Fields of single rows, as telescope.nvim makes them.
+local function row(maker, opts, input, want)
+  local entry = make["gen_from_" .. maker](opts)(input)
+  if not want then return assert(entry == nil, maker) end
+  for key, value in pairs(want) do
+    assert(entry[key] == value, maker .. "." .. key .. ": " .. vim.inspect(entry[key]))
+  end
+  assert(entry.missing == nil and type(entry.display) == "function", maker)
+end
+row("git_commits", { current_file = "f" }, "abc a  message", { value = "abc", msg = "a  message", ordinal = "abc a  message", current_file = "f" })
+row("git_commits", {}, "  abc x", { value = "abc", msg = "x", ordinal = "abc x" })
+row("git_commits", {}, "abc", { value = "abc", msg = "<empty commit message>", ordinal = "abc <empty commit message>" })
+row("git_commits", {}, "")
+row("git_status", { cwd = "/r" }, "?? a/b c", { value = "a/b c", status = "??", ordinal = "?? a/b c", path = "/r/a/b c" })
+row("git_status", { cwd = "/r" }, "a")
+row("apropos", { sections = { "3" } }, "a, b (3)   -  about", { value = "a", ordinal = "a", keyword = "a, b (3)", section = "3", description = "about" })
+row("apropos", { sections = { "1" } }, "a (3) - about")
+local symbol = { filename = "f", lnum = 2, col = 3, text = "[Class]  Name", start = 1, finish = 4 }
+row("lsp_symbols", {}, symbol, { value = symbol, ordinal = "f Name Class", symbol_name = "Name", symbol_type = "Class", lnum = 2, finish = 4 })
+row("lsp_symbols", { path_display = "hidden" }, symbol, { ordinal = "Name Class" })
+local problem = { filename = "f", lnum = 2, col = 3, text = "oops", type = "WARN" }
+row("diagnostics", {}, problem, { value = problem, ordinal = "f oops", type = "WARN", text = "oops" })
+row("diagnostics", { path_display = "hidden" }, problem, { ordinal = " oops" })
+-- Unlike telescope.nvim's, paths are simplified.
+row("git_status", { cwd = "/r" }, " M a/./b/", { path = "/r/a/b" })
+-- entry_index sees every field before the row does.
+row("buffer_lines", { entry_index = {
+  text = function(entry) return entry.lnum .. "!" end,
+  lnum = function() return 9, true end,
+} }, { filename = "f", lnum = 1, text = "x" }, { text = "9!", lnum = 9, ordinal = "x", filename = "f" })
+
 vim.fn.delete(root, "rf")
-print("PASS: stock rows match those of a wrapped entry maker")
+print("PASS: stock rows match those of a wrapped entry maker and of telescope.nvim")

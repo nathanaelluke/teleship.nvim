@@ -402,7 +402,7 @@
         (let target (S.result l 1 "_ship_popup"))
         (if (&& (check_table l target) (== (A.type_at l 2) 4) (== (length l 2) 0))
           (frame_context l target)
-          (TelescopeScreenABI.create_window l 1 2 3))))
+          (TelescopePopup.create l 1 2 3))))
     (fn frame_mount_area ((l L) (layout Int) (name String) (source Int) (grid TelescopeScreen.Grid) (resize Bool))
         (returns Unit) (errors :callback (:preview String))
       (do

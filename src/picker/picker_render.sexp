@@ -89,12 +89,12 @@
                       (assign l 1 "preview_title" title)
                       (method_if l border "change_title" [title])))))))
           (set_top l start))))
-    (fn ns_clear ((l L) (buf Int) (name String)) (returns Int) (errors :callback)
+    (fn ns_clear ((l L) (buf Int) (name String) (?first Int (= 0)) (?last Int (= -1))) (returns Int) (errors :callback)
       (do
         (api l "create_namespace") (A.push l name) (S.invoke l 1 1)
         (let ns (at_int l -1)) (A.pop l 1)
         (api l "buf_clear_namespace") (push_int l buf) (push_int l ns)
-        (push_int l 0) (push_int l -1) (S.invoke l 4 0)
+        (push_int l first) (push_int l last) (S.invoke l 4 0)
         ns))
     (fn extmark_base ((l L) (buf Int) (ns Int) (row Int) (col Int)) (returns Int)
       (do
@@ -262,13 +262,6 @@
                           (S.bad l "Invalid higlighter fn")))))
                   (set_top l styles)))))
           (A.pop l 1))))
-    (fn ns_clear_row ((l L) (buf Int) (name String) (row Int)) (returns Int) (errors :callback)
-      (do
-        (api l "create_namespace") (A.push l name) (S.invoke l 1 1)
-        (let ns (at_int l -1)) (A.pop l 1)
-        (api l "buf_clear_namespace") (push_int l buf) (push_int l ns)
-        (push_int l row) (push_int l (+ row 1)) (S.invoke l 4 0)
-        ns))
     (fn render_rows ((l L)) (returns Unit) (errors :callback)
       (render_some l false -1 -1))
     ; Redraw only rows ra and rb (partial), or every row. A selection move
@@ -318,7 +311,7 @@
                     (A.boolean l false) (A.table l 1 0) (at l lines (+ r 1)) (put l -2 1)
                     (S.invoke l 5 0)
                     (for (name ["telescope_entry" "telescope_matching" "telescope_selection" "telescope_multiselection"])
-                      (do (let ignored (ns_clear_row l buf name r)) ())))))
+                      (do (let ignored (ns_clear l buf name (~first r) (~last (+ r 1)))) ())))))
               (do
                 (buffer_lines l buf lines)
                 (for (name ["telescope_entry" "telescope_matching" "telescope_selection" "telescope_multiselection"])

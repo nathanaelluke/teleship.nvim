@@ -2,7 +2,6 @@
 ; Strings are passed as hexadecimal byte sequences.
 (add
   (module TelescopeCommand
-    (fn text ((s String)) (returns String) (entry_text s))
     (fn is_letter ((c Int)) (returns Bool)
       (|| (== c 95) (&& (>= c 65) (<= c 90)) (&& (>= c 97) (<= c 122))))
 
@@ -22,7 +21,7 @@
               (do
                 (let key (entry_sub raw 0 i))
                 (let param (entry_sub raw (+ i 1) n))
-                (if (== (text key) "theme")
+                (if (== (entry_text key) "theme")
                   (set theme param)
                   (do
                     (Std.String.Buf.push_str values ",")
@@ -46,7 +45,7 @@
             (while (&& (< at size) (Std.Bool.not (entry_space (entry_chr raw at))))
               (set at (+ at 1)))
             (let word (entry_sub raw start at))
-            (if (|| (== (text word) "Telescope") (== (text word) ":Telescope"))
+            (if (|| (== (entry_text word) "Telescope") (== (entry_text word) ":Telescope"))
               (set count 1)
               (set count (+ count 1)))
             (if (== count 2) (set cmd word))
@@ -89,7 +88,7 @@
             (let label
               (match (Std.String.split choice (~on ":"))
                 (["b" name]
-                  (if (&& (public_name name) (!= (text name) "setup") (!= (text name) "close"))
+                  (if (&& (public_name name) (!= (entry_text name) "setup") (!= (entry_text name) "close"))
                     name ""))
                 (["s" ext name]
                   (if (&& (!= ext "") (Std.Bytes.is_hex ext) (public_name name))

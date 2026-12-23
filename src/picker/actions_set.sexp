@@ -149,14 +149,17 @@
         (set_text l (A.top l) "msg" msg)
         (S.invoke l 2 0)
         0))
+    (fn push_entry_path ((l L) (entry Int)) (returns Unit) (errors :callback)
+      (do
+        (S.get_field l entry "path")
+        (if (Std.Bool.not (at_bool l -1)) (do (A.pop l 1) (S.get_field l entry "filename")))))
     ; Resolve an entry before tearing down the picker. Its path and filename
     ; may be lazy fields supplied by the user's entry maker.
     (fn resolve_edit ((l L) (entry Int)) (returns Int) (errors :callback)
       (do
         (A.table l 0 4)
         (let target (A.top l))
-        (S.get_field l entry "path")
-        (if (Std.Bool.not (at_bool l -1)) (do (A.pop l 1) (S.get_field l entry "filename")))
+        (push_entry_path l entry)
         (if (at_bool l -1)
           (do
             (A.set_field l target "filename")

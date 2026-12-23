@@ -16,8 +16,6 @@
 
     (fn min_n ((a N) (b N)) (returns N) (if (< a b) a b))
     (fn max_n ((a N) (b N)) (returns N) (if (> a b) a b))
-    (fn str ((n N)) (returns String) (Std.Float.to_string n))
-    (fn csv ((fields (Std.Array String))) (returns String) (Std.String.join fields (~sep ",")))
     (fn num ((value String)) (returns N) (errors (:invalid String))
       (match (Std.Float.parse value)
         (n (if (Std.Float.is_finite n) n (error (:invalid "non-finite layout value"))))
@@ -89,14 +87,14 @@
     (fn rect ((x N) (y N) (w N) (h N)) (returns Rect)
       (Rect .x x .y y .width w .height h))
     (fn encode_rect ((r Rect)) (returns String)
-      (csv [(str (.x r)) (str (.y r)) (str (.width r)) (str (.height r))]))
+      (text_csv [(Std.Float.to_string (.x r)) (Std.Float.to_string (.y r)) (Std.Float.to_string (.width r)) (Std.Float.to_string (.height r))]))
     (fn plan ((s Settings) (visible Bool) (prompt Rect) (results Rect) (preview Rect)
         (?titles String (= "---")) (?result_border String (= "-")) (?current Bool (= false)))
       (returns String)
       (do
         (let state (if visible "show"
           (if (&& (== current false) (== (.preview s) "nil")) "nil" "hide")))
-        (csv ["windows" state titles result_border
+        (text_csv ["windows" state titles result_border
           (encode_rect prompt) (encode_rect results) (encode_rect preview)])))
     (fn enabled ((s Settings) (extent N)) (returns Bool)
       (&& (== (.preview s) "on") (>= extent (.cutoff s))))
@@ -398,12 +396,12 @@
         (let top_prompt_border (glyphs "─│ │╭╮││"))
         (let bottom_results (glyphs "─│─│├┤╯╰"))
         (match name
-          ("dropdown" (csv [name "center" "ascending" "false" "true" "cap:80" "cap:15" "1"
+          ("dropdown" (text_csv [name "center" "ascending" "false" "true" "cap:80" "cap:15" "1"
             (if bottom plain top_prompt_border)
             (if bottom (glyphs "─│─│╭╮┤├") bottom_results) plain]))
-          ("cursor" (csv [name "cursor" "ascending" "false" "-" "80" "9" "-"
+          ("cursor" (text_csv [name "cursor" "ascending" "false" "-" "80" "9" "-"
             top_prompt_border bottom_results plain]))
-          ("ivy" (csv [name "bottom_pane" "ascending" "-" "true" "-" "25" "-"
+          ("ivy" (text_csv [name "bottom_pane" "ascending" "-" "true" "-" "25" "-"
             (if bottom (glyphs "  ─   ──") (glyphs "─   ──  "))
             (if bottom (glyphs "─   ──  ") (glyphs " "))
             (if bottom (glyphs "─ ─│┬──╰") plain)]))
@@ -461,7 +459,7 @@
                 (do
                   (let align (if (cardinal position "W") "left"
                     (if (cardinal position "E") "right" "center")))
-                  (set found (csv [(Std.Int.to_string index) align]))
+                  (set found (text_csv [(Std.Int.to_string index) align]))
                   (break))))))
         found))
 
@@ -485,7 +483,7 @@
             ("single" "─│─│┌┐┘└")
             ("solid" "        ")
             (_ "─│─│╭╮╯╰"))) "-"))
-        (csv [(str x) (str (+ y tab)) (str width) (str height) order chars
+        (text_csv [(Std.Float.to_string x) (Std.Float.to_string (+ y tab)) (Std.Float.to_string width) (Std.Float.to_string height) order chars
           (caption titles "N" top) (caption titles "S" (&& bottom full))])))
 
     ; Action transitions are pure. The reply names which opaque Lua previewer
@@ -509,7 +507,7 @@
             (let next (if position
               (if (== current "top") "bottom" "top")
               (if (== current "1") "0" "1")))
-            (csv [(if flex "branch" "general") next]))
+            (text_csv [(if flex "branch" "general") next]))
           (if position "init" "hold"))))
 
     (fn cycle ((direction String) (previous String) (choices (Std.Array String)))
@@ -532,7 +530,7 @@
               ("default" "table,current")
               ("own" "table,own")
               (_ "invalid,-")))
-            (csv [(Std.Int.to_string (+ i 1)) change])))))
+            (text_csv [(Std.Int.to_string (+ i 1)) change])))))
 
     (fn solve ((name String) (s Settings)) (returns String)
       (errors (:invalid String) (:callback String N N))
@@ -552,9 +550,9 @@
         (["caption" position]
           (do
             (let side (if (cardinal position "S") "S" "N"))
-            (csv [(if (== side "S") "footer" "title") (caption [position] side true)])))
+            (text_csv [(if (== side "S") "footer" "title") (caption [position] side true)])))
         (["screen" lines cmdheight laststatus]
-          (str (max_n 1.0 (- (- (num lines) (num cmdheight))
+          (Std.Float.to_string (max_n 1.0 (- (- (num lines) (num cmdheight))
             (if (== laststatus "0") 0.0 1.0)))))
         (["native" x y w h cols rows style count t rt b l (.. titles)]
           (native (rect (num x) (num y) (num w) (num h))
@@ -590,13 +588,13 @@
             (if (&& (< (num cols) x) (>= (num rows) y)) "vertical" "horizontal")))
         (["resolve" key spec cols rows]
           (if (== spec "off") "false"
-            (str (dim spec key (Bounds .cols (num cols) .rows (num rows))
+            (Std.Float.to_string (dim spec key (Bounds .cols (num cols) .rows (num rows))
               (== key "width") 0))))
         (["anchor" anchor w h cols rows pad]
           (do
             (let delta (offset (Std.String.to_ascii_uppercase anchor) (num w) (num h)
               (Bounds .cols (num cols) .rows (num rows)) (num pad)))
-            (csv [(str (.x delta)) (str (.y delta))])))
+            (text_csv [(Std.Float.to_string (.x delta)) (Std.Float.to_string (.y delta))])))
         (["rects" name cols rows border preview mirror position anchor padding cutoff
            width height pw ph showtabline tabs win_x win_y cursor_x cursor_y winbar]
           (do

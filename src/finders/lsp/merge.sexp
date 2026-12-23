@@ -6,7 +6,7 @@
                  (drop_current Bool)) (returns Bool) (errors :finder_callback)
       (do
         (let base (LuaApi.top l))
-        (let file (ls_field l row "filename"))
+        (let file (history_action_field l row "filename"))
         (let (mut keep) true)
         (if drop_current
           (do
@@ -35,10 +35,10 @@
         (let op (int_field l session "op"))
         (LuaApi.table l 0 0)
         (let dest (LuaApi.top l))
-        (let opts (ls_field l session "opts"))
+        (let opts (history_action_field l session "opts"))
         (let drop (&& (== op 1) (Std.Bool.not (ls_flag l opts "include_current_line" false))))
         ; Only the location requests apply file_ignore_patterns upstream.
-        (let patterns (if (<= op 4) (ls_field l session "file_ignore_patterns") (do (LuaApi.Raw.lua_pushnil l) (LuaApi.top l))))
+        (let patterns (if (<= op 4) (history_action_field l session "file_ignore_patterns") (do (LuaApi.Raw.lua_pushnil l) (LuaApi.top l))))
         (let seen (LuaApi.top l))
         (let (mut total) 0)
         (let (mut i) 0)
@@ -48,7 +48,7 @@
             (set i (+ i 1))
             (at l round i)
             (let job (LuaApi.top l))
-            (let bucket (ls_field l job "rows"))
+            (let bucket (history_action_field l job "rows"))
             (if (check_table l bucket)
               (do
                 (let (mut j) 0)
@@ -71,7 +71,7 @@
             (history_action_func l "telescope.utils" "filter_symbols")
             (push_value l dest)
             (push_value l opts)
-            (let source (ls_field l session "bufnr"))
+            (let source (history_action_field l session "bufnr"))
             (histo_callback l 25 source)
             (erase l source)
             (finder_call l 3 1)
@@ -127,11 +127,11 @@
     (fn ls_jump ((l Std.Foreign.C.VoidPtr) (session Int) (round Int) (rows Int) (kind String))
       (returns Unit) (errors :finder_callback)
       (do
-        (let opts (ls_field l session "opts"))
+        (let opts (history_action_field l session "opts"))
         (let reuse (|| (== kind "tab drop") (ls_flag l opts "reuse_win" false)))
         (at l rows 1)
         (let item (LuaApi.top l))
-        (let loc (ls_field l item "user_data"))
+        (let loc (history_action_field l item "user_data"))
         (ls_uri l "to_buf" "uri_to_bufnr")
         (finder_get l loc (if (finder_flag l loc "targetUri") "targetUri" "uri"))
         (finder_call l 1 1)
@@ -159,7 +159,7 @@
     (fn ls_deliver ((l Std.Foreign.C.VoidPtr) (session Int) (round Int) (items Int))
       (returns Unit) (errors :finder_callback)
       (do
-        (let finder (ls_field l session "finder"))
+        (let finder (history_action_field l session "finder"))
         (LuaApi.table l (length l items) 0)
         (let results (LuaApi.top l))
         (assign l finder "results" results)
@@ -193,7 +193,7 @@
       (returns Unit) (errors :finder_callback)
       (do
         (let op (int_field l session "op"))
-        (let opts (ls_field l session "opts"))
+        (let opts (history_action_field l session "opts"))
         (let items (ls_merge l session round))
         (assign l session "items" items)
         (let n (length l items))

@@ -26,7 +26,7 @@ WRAPPED = {"lua_pcall", "lua_error", "lua_yield"}
 GUARDED = {"lua_gettable", "lua_settable", "lua_rawget", "lua_rawset", "lua_rawgeti",
            "lua_rawseti", "lua_next", "lua_concat"}
 TRAMPOLINES = {"ship_cb_safe_index", "ship_cb_safe_next", "ship_cb_safe_concat",
-               "ship_cb_picker_assign", "em_index_thunk", "finder_meta_get", "finder_meta_set"}
+               "ship_cb_picker_assign", "em_index_thunk"}
 
 
 def audit(ir):

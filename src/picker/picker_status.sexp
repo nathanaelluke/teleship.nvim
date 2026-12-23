@@ -119,7 +119,7 @@
   (add
     (fn seed_callbacks ((l L) (values Int)) (returns Unit)
       (do
-        (let dest (S.absolute l values))
+        (let dest (LuaApi.absolute l values))
         (let loader (A.callback l "luaopen_telescope_pickers"))
         (if (!= (Std.Foreign.C.VoidPtr.to_bits loader) 0x0)
           (for (op [42 63 83])

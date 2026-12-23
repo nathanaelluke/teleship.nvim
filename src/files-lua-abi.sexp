@@ -9,7 +9,7 @@
       Std.Option.None))
   (fn nfile_query ((s Std.Foreign.C.VoidPtr) (dir String) (prompt String)) (returns Int)
     (do
-      (let hidden (!= (PV.bool s 3) 0))
+      (let hidden (NativePicker.at_bool s 3))
       (match (TelescopeNativeFiles.search dir prompt (if hidden "1000" "0000") "" (Std.Array.empty) 250)
         (result
           (do
@@ -21,7 +21,7 @@
               (do
                 (let path (Std.Array.at (.entries result) (- (decimal i) 1)))
                 (PV.push_bytes s (Std.Bytes.Slice.drop path (~count 0)))
-                (PV.put s -2 position)
+                (NativePicker.put s -2 position)
                 (set position (+ position 1))))
             1))
         ((error (:file_source msg)) (PV.failure s msg)))))
@@ -36,12 +36,12 @@
             (for (path paths)
               (do
                 (PV.push_bytes s (Std.Bytes.Slice.drop path (~count 0)))
-                (PV.put s -2 index)
+                (NativePicker.put s -2 index)
                 (set index (+ index 1))))
             1))
         ((error (:file_source msg)) (PV.failure s msg)))))
   (fn nfile_all ((s Std.Foreign.C.VoidPtr) (cwd String)) (returns Int)
-    (nfile_all_flags s cwd (!= (PV.bool s 3) 0)))
+    (nfile_all_flags s cwd (NativePicker.at_bool s 3)))
   (fn ship_cb_search_files ((s Std.Foreign.C.VoidPtr)) (returns Int)
     (match (tuple (nfile_argument s 1) (nfile_argument s 2))
       ((tuple (Std.Option.Some dir) (Std.Option.Some prompt)) (nfile_query s dir prompt))

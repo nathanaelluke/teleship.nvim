@@ -14,7 +14,7 @@
               (if (!= (LuaApi.type_at s -1) 4)
                 (do (LuaApi.pop s 1) (PV.get s 2 name))))
             (if (!= (LuaApi.type_at s -1) 4)
-              (do (LuaApi.pop s 1) (PV.rawget s 2 1)))
+              (do (LuaApi.pop s 1) (NativePicker.at s 2 1)))
             (if (!= (LuaApi.type_at s -1) 4)
               (do (LuaApi.pop s 1) (LuaApi.Raw.lua_pushnil s)))))))
     (fn resolve ((s Std.Foreign.C.VoidPtr) (opts Int) (path Int)) (returns Unit)
@@ -26,11 +26,11 @@
           (do
             (PV.field s "fs" "joinpath")
             (PV.optional s opts "cwd")
-            (PV.duplicate s path)
+            (NativePicker.push_value s path)
             (PV.call s 2 1))
           (do
             (PV.field s "fs" "normalize")
-            (PV.duplicate s path)
+            (NativePicker.push_value s path)
             (PV.call s 1 1)))))
     (fn title ((s Std.Foreign.C.VoidPtr) (kind String) (dynamic Bool)) (returns Int)
       (errors (:preview String))
@@ -50,9 +50,9 @@
                 (if (PreviewClass.has s opts "cwd")
                   (PV.optional s opts "cwd")
                   (do (PV.field s "uv" "cwd") (PV.call s 0 1)))
-                (PV.duplicate s full)
+                (NativePicker.push_value s full)
                 (PV.call s 2 1)
-                (if (== (LuaApi.type_at s -1) 0) (PV.duplicate s full)))
+                (if (== (LuaApi.type_at s -1) 0) (NativePicker.push_value s full)))
               (LuaApi.push s "")))
           (LuaApi.push s (TelescopePreview.title mode)))
         1))
@@ -74,12 +74,8 @@
     (fn jump ((s Std.Foreign.C.VoidPtr) (buf Int) (opts Int)) (returns Unit)
       (errors (:preview String))
       (do
-        (PV.api s "nvim_buf_line_count")
-        (LuaApi.Raw.lua_pushinteger s buf)
-        (PV.call s 1 1)
-        (let count (PV.num s -1))
-        (LuaApi.pop s 1)
-        (NativePreview.jump s buf opts count)))
+        
+        (NativePreview.jump s buf opts (NativePreview.line_count s buf))))
     (fn maker ((s Std.Foreign.C.VoidPtr) (opts Int)) (returns Bool)
       (do
         (PV.optional s opts "buffer_previewer_maker")
@@ -118,26 +114,26 @@
             (LuaApi.Raw.lua_pushinteger s live)
             (PreviewSource.live s (LuaApi.top s))
             (NativePreview.write s buf args serial (LuaApi.top s)))
-          (if (&& (== (LuaApi.type_at s path) 4) (> (PV.length s path) 0))
+          (if (&& (== (LuaApi.type_at s path) 4) (> (NativePicker.length s path) 0))
             (do
               (resolve s opts path)
               (let full (LuaApi.top s))
               (PV.optional s 1 "_ready")
               (let ready (LuaApi.top s))
-              (PV.rawget s ready buf)
-              (let loaded (&& cached (!= (PV.bool s -1) 0)))
+              (NativePicker.at s ready buf)
+              (let loaded (&& cached (NativePicker.at_bool s -1)))
               (LuaApi.pop s 1)
-              (PV.duplicate s ready)
-              (PV.duplicate s args)
+              (NativePicker.push_value s ready)
+              (NativePicker.push_value s args)
               (LuaApi.Raw.lua_pushinteger s buf)
               (PreviewClass.capture s "ship_cb_previewer_jump" 3)
               (LuaApi.set_field s args "callback")
               (if (Std.Bool.not loaded) (PreviewClass.nil_field s args "bufname"))
               (if (maker s opts)
                 (do
-                  (PV.duplicate s full)
+                  (NativePicker.push_value s full)
                   (LuaApi.Raw.lua_pushinteger s buf)
-                  (PV.duplicate s args)
+                  (NativePicker.push_value s args)
                   (LuaSafe.invoke s 3 0))
                 (if loaded
                   (do
@@ -176,7 +172,7 @@
           (do
             (PreviewClass.copy_field s buffers name target (++ "vim_buffer_" name))
             (PreviewClass.copy_field s term name target name)))
-        (PV.resize s base)))
+        (NativePicker.set_top s base)))
     (fn call_default ((s Std.Foreign.C.VoidPtr)) (returns Int) (errors (:preview String) :callback)
       (do
         ; defaulter calls the object produced from *default* options, not
@@ -199,11 +195,11 @@
     (LuaApi.finish raw (PreviewFactoryBridge.apply raw)))
   (fn ship_cb_previewer_jump ((s Std.Foreign.C.VoidPtr)) (returns Int)
     (do
-      (let buf (PV.num s -10005))
-      (if (&& (== buf (PV.num s 1)) (PreviewBuffers.valid_buffer s buf))
+      (let buf (NativePicker.at_int s -10005))
+      (if (&& (== buf (NativePicker.at_int s 1)) (PreviewBuffers.valid_buffer s buf))
         (do
           (LuaApi.boolean s true)
-          (PV.put s -10003 buf)
+          (NativePicker.put s -10003 buf)
           (if (PreviewClass.has s -10004 "_help")
             (do
               (let preview (PreviewFile.push_options s -10004))

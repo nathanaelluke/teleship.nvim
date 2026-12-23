@@ -14,8 +14,8 @@
       (if (&& (Std.Bool.not (bool_field l job "received")) (bool_field l job "id"))
         (do
           (let base (LuaApi.top l))
-          (let client (ls_field l job "client"))
-          (let requests (ls_field l client "requests"))
+          (let client (history_action_field l job "client"))
+          (let requests (history_action_field l client "requests"))
           (let pending
             (if (check_table l requests)
               (do
@@ -32,7 +32,7 @@
       (returns Unit) (errors :finder_callback)
       (do
         (let base (LuaApi.top l))
-        (let round (ls_field l session "_active"))
+        (let round (history_action_field l session "_active"))
         (clear l session "_active")
         (if close (set_flag l session "closed" true))
         (if (check_table l round)
@@ -79,7 +79,7 @@
             (if (== op 1)
               (do
                 (let params (LuaApi.top l))
-                (let opts (ls_field l session "opts"))
+                (let opts (history_action_field l session "opts"))
                 (LuaApi.table l 0 1)
                 (let context (LuaApi.top l))
                 (set_flag l context "includeDeclaration" (ls_flag l opts "include_declaration" true))
@@ -96,7 +96,7 @@
         (clear l job "id")
         (clear l job "err")
         (clear l job "result")
-        (let client (ls_field l job "client"))
+        (let client (history_action_field l job "client"))
         (history_action_method l client "request")
         (LuaApi.push l (if prepare "textDocument/prepareCallHierarchy" (ls_method op)))
         (ls_params l session round job op source)
@@ -195,8 +195,8 @@
     (fn ls_handle_reply ((l Std.Foreign.C.VoidPtr) (session Int) (round Int) (job Int))
       (returns Bool) (errors :finder_callback)
       (do
-        (let err (ls_field l job "err"))
-        (let result (ls_field l job "result"))
+        (let err (history_action_field l job "err"))
+        (let result (history_action_field l job "result"))
         (if (at_bool l err)
           (do (ls_response_error l session job err) true)
           (if (Std.Bool.not (check_table l result)) true
@@ -213,7 +213,7 @@
       (do
         (if (ls_live l -10006)
           (do
-            (let session (ls_field l -10006 "session"))
+            (let session (history_action_field l -10006 "session"))
             (let finished
               (match (ls_handle_reply l session -10006 -10007)
                 (done done)

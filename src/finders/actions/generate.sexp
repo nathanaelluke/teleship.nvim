@@ -186,6 +186,6 @@
       (count count) ((error :finder_callback) -1)))
   (fn luaopen_telescope_actions_generate ((raw Int)) (returns Int)
     (match (finder_metafield raw)
-      (1001 (finder_meta_get raw))
-      (1002 (finder_meta_set raw))
+      (1001 (em_index_thunk raw))
+      (1002 (ship_cb_picker_assign raw))
       (_ (LuaApi.finish raw (GenerateBridge.dispatch raw))))))

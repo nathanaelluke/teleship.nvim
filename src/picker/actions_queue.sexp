@@ -20,8 +20,7 @@
             (if (check_table l -1)
               (do (S.get_field l -1 "text") (erase l -2)))))
         (A.set_field l obj "text")
-        (S.get_field l entry "path")
-        (if (Std.Bool.not (at_bool l -1)) (do (A.pop l 1) (S.get_field l entry "filename")))
+        (push_entry_path l entry)
         (if (Std.Bool.not (at_bool l -1))
           (do
             (A.pop l 1) (S.get_field l entry "value")

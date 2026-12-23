@@ -6,12 +6,7 @@
       (fn run ((handle Int)) (returns Int) (effects) (errors) (foreign "ship_cb_command_inner")))
 
     (fn closure ((l Std.Foreign.C.VoidPtr) (op Int) (owner Int)) (returns Unit) (errors :callback)
-      (do
-        (let address (LuaApi.callback l "ship_cb_command"))
-        (if (== (Std.Foreign.C.VoidPtr.to_bits address) 0x0) (LuaSafe.bad l "missing command callback"))
-        (NativePicker.push_int l op)
-        (LuaSafe.copy l owner)
-        (LuaApi.Raw.lua_pushcclosure l address (LuaApi.c 2))))
+      (LuaSafe.closure l "ship_cb_command" op owner))
     (fn bind ((l Std.Foreign.C.VoidPtr) (slot Int) (name String) (op Int) (owner Int))
       (returns Unit) (errors :callback)
       (do (closure l op owner) (LuaApi.set_field l slot name)))
@@ -64,7 +59,7 @@
       (do
         (let module (require_table l "telescope.builtin"))
         (LuaSafe.get_field l module "command_history")
-        (LuaSafe.copy l -10004)
+        (NativePicker.push_value l -10004)
         (LuaSafe.invoke l 1 0)
         0))
     (fn install_cmdline ((l Std.Foreign.C.VoidPtr)) (returns Unit) (errors :callback)
@@ -108,7 +103,7 @@
       (do
         (let base (LuaApi.top l))
         (LuaSafe.get_field l -10004 method)
-        (if (> base 0) (LuaSafe.copy l 1) (LuaApi.Raw.lua_pushnil l))
+        (if (> base 0) (NativePicker.push_value l 1) (LuaApi.Raw.lua_pushnil l))
         (LuaSafe.invoke l 1 -1)
         (- (LuaApi.top l) base)))
 
@@ -154,7 +149,7 @@
     (fn named_set ((l Std.Foreign.C.VoidPtr) (slot Int) (name String) (value Int)) (returns Unit)
       (do
         (LuaApi.push l name)
-        (if (== value 0) (LuaApi.Raw.lua_pushnil l) (LuaSafe.copy l value))
+        (if (== value 0) (LuaApi.Raw.lua_pushnil l) (NativePicker.push_value l value))
         (NativePicker.key_set l slot)))
 
     (fn fetch ((l Std.Foreign.C.VoidPtr) (name String)) (returns Int) (errors :callback)
@@ -258,15 +253,11 @@
         (LuaApi.set_field l registry "manager")
         1))
 
-    (fn hex ((l Std.Foreign.C.VoidPtr) (slot Int)) (returns String)
-      (Std.Bytes.to_hex (LuaApi.bytes l slot)))
 
-    (fn push_hex ((l Std.Foreign.C.VoidPtr) (encoded String)) (returns Unit)
-      (LuaApi.Raw.lua_pushlstring l (entry_bytes encoded)))
 
     (fn policy ((l Std.Foreign.C.VoidPtr) (config Int) (key Int)) (returns String) (errors :callback)
       (do
-        (LuaSafe.copy l key)
+        (NativePicker.push_value l key)
         (NativePicker.key_get l -10004)
         (let registered (|| (NativePicker.at_bool l -1)
           (&& (== (LuaApi.type_at l key) 4)
@@ -287,7 +278,7 @@
     (fn global_call ((l Std.Foreign.C.VoidPtr) (name String) (value Int)) (returns Unit) (errors :callback)
       (do
         (LuaSafe.get_field l -10002 name)
-        (LuaSafe.copy l value)
+        (NativePicker.push_value l value)
         (LuaSafe.invoke l 1 1)))
 
     ; _switch.table: pcall(vim.fn.eval, val), then loadstring("return " .. val)
@@ -299,7 +290,7 @@
         (LuaSafe.get_field l -1 "eval")
         (NativePicker.erase l -2)
         (NativePicker.erase l -2)
-        (LuaSafe.copy l value)
+        (NativePicker.push_value l value)
         (if (Std.Bool.not (LuaApi.call l 1 1))
           (do
             (LuaApi.pop l 1)
@@ -311,7 +302,7 @@
                     " value)"))))
             (LuaSafe.get_field l -10002 "loadstring")
             (LuaApi.push l "return ")
-            (LuaSafe.copy l value)
+            (NativePicker.push_value l value)
             (LuaApi.concat l (LuaApi.c 2))
             (LuaSafe.invoke l 1 2)
             (if (!= (LuaApi.type_at l -1) 0)
@@ -325,13 +316,13 @@
     ; _switch.string: '""' and '"' become "", "true"/"false" booleans,
     ; anything else stays as given. Leaves the result pushed.
     (fn string_switch ((l Std.Foreign.C.VoidPtr) (value Int)) (returns Unit)
-      (if (!= (LuaApi.type_at l value) 4) (LuaSafe.copy l value)
+      (if (!= (LuaApi.type_at l value) 4) (NativePicker.push_value l value)
         (match (LuaApi.text l value)
           ("\"\"" (LuaApi.push l ""))
           ("\"" (LuaApi.push l ""))
           ("true" (LuaApi.boolean l true))
           ("false" (LuaApi.boolean l false))
-          (_ (LuaSafe.copy l value)))))
+          (_ (NativePicker.push_value l value)))))
 
     ; command.convert_user_opts, one option at a time and in pairs() order.
     (fn convert ((l Std.Foreign.C.VoidPtr) (options Int)) (returns Unit) (errors :callback)
@@ -345,7 +336,7 @@
             (let key (- (LuaApi.top l) 1))
             (let value (LuaApi.top l))
             (let kind (policy l config key))
-            (LuaSafe.copy l key)
+            (NativePicker.push_value l key)
             (match kind
               ("split" (do
                 (table_switch l value)
@@ -355,7 +346,7 @@
                     (LuaSafe.get_field l -10002 "vim")
                     (LuaSafe.get_field l -1 "split")
                     (NativePicker.erase l -2)
-                    (LuaSafe.copy l value)
+                    (NativePicker.push_value l value)
                     (LuaApi.push l ",")
                     (LuaSafe.invoke l 2 1)))))
               ("table" (table_switch l value))
@@ -404,7 +395,7 @@
             (let owner (LuaApi.top l))
             (if (NativePicker.check_table l owner)
               (do
-                (LuaSafe.copy l (- owner 1))
+                (NativePicker.push_value l (- owner 1))
                 (LuaApi.table l 0 0)
                 (let list (LuaApi.top l))
                 (let (mut i) 0)
@@ -412,7 +403,7 @@
                 (while (NativePicker.advance l owner)
                   (do
                     (set i (+ i 1))
-                    (LuaSafe.copy l -2)
+                    (NativePicker.push_value l -2)
                     (NativePicker.put l list i)
                     (LuaApi.pop l 1)))
                 (NativePicker.key_set l output)))
@@ -425,7 +416,7 @@
         (LuaApi.Raw.lua_pushnil l)
         (while (NativePicker.advance l slot)
           (do
-            (if (== (LuaApi.type_at l -2) 4) (Std.Array.Buf.push out (++ prefix (hex l -2))))
+            (if (== (LuaApi.type_at l -2) 4) (Std.Array.Buf.push out (++ prefix (em_hex l -2))))
             (LuaApi.pop l 1)))))
 
     (fn complete ((l Std.Foreign.C.VoidPtr)) (returns Int) (errors :callback)
@@ -434,7 +425,7 @@
         (let n (Std.Bytes.len line))
         (let cursor (if (== (LuaApi.type_at l 3) 3) (NativePicker.at_int l 3) n))
         (let stop (if (> cursor n) n (if (< cursor 0) 0 cursor)))
-        (let lead (hex l 1))
+        (let lead (em_hex l 1))
         (let out (Std.Array.Buf.new))
         (let builtin (require_table l "telescope.builtin"))
         (choices l out builtin "b:")
@@ -444,7 +435,7 @@
           (do
             (if (&& (== (LuaApi.type_at l -2) 4) (NativePicker.check_table l -1))
               (do
-                (let name (hex l -2))
+                (let name (em_hex l -2))
                 (Std.Array.Buf.push out (++ "e:" name))
                 (choices l out (LuaApi.top l) (++ "s:" (++ name ":")))))
             (LuaApi.pop l 1)))
@@ -458,7 +449,7 @@
           (if (!= word "")
             (do
               (set i (+ i 1))
-              (push_hex l word)
+              (em_pushhex l word)
               (NativePicker.put l names i))))
         1))
 
@@ -478,7 +469,7 @@
 
     (fn call_picker ((l Std.Foreign.C.VoidPtr) (options Int)) (returns Int) (errors :callback)
       (do
-        (LuaSafe.copy l options)
+        (NativePicker.push_value l options)
         (LuaSafe.invoke l 1 0)
         0))
 
@@ -517,7 +508,7 @@
             (do (LuaApi.pop l 1) (LuaSafe.get_field l themes (++ "get_" theme))))
           (if (!= (LuaApi.type_at l -1) 0)
             (do
-              (LuaSafe.copy l options)
+              (NativePicker.push_value l options)
               (LuaSafe.invoke l 1 1)
               (LuaApi.top l))
             (do
@@ -536,7 +527,7 @@
             ([k v]
               (if first
                 (do (set first false) (set theme (entry_text k)) (set subcommand (entry_text v)))
-                (do (push_hex l k) (push_hex l v) (NativePicker.key_set l opts))))
+                (do (em_pushhex l k) (em_pushhex l v) (NativePicker.key_set l opts))))
             (_ (LuaSafe.bad l "invalid Telescope option record"))))
         (convert l opts)
         (let options (apply_theme l theme opts))
@@ -562,7 +553,7 @@
             (while (<= i total)
               (do
                 (NativePicker.at l fields i)
-                (if (== i 1) (set cmd (LuaApi.text l -1)) (Std.Array.Buf.push args (hex l -1)))
+                (if (== i 1) (set cmd (LuaApi.text l -1)) (Std.Array.Buf.push args (em_hex l -1)))
                 (LuaApi.pop l 1)
                 (set i (+ i 1)))))
           (if (> (LuaApi.type_at l 1) 0)
@@ -570,7 +561,7 @@
               (set cmd (LuaApi.text l 1))
               (let (mut i) 2)
               (while (&& (<= i (LuaApi.top l)) (> (LuaApi.type_at l i) 0))
-                (do (Std.Array.Buf.push args (hex l i)) (set i (+ i 1)))))))
+                (do (Std.Array.Buf.push args (em_hex l i)) (set i (+ i 1)))))))
         ; Upstream passes unpack(opts.fargs) to load_command unchanged.
         (let words (Std.Array.Buf.freeze args))
         (route l cmd (TelescopeCommand.arguments words))))
@@ -601,7 +592,7 @@
             ; Preserve the raw command line as well as fargs for quoted
             ; literals, empty values and the trailing-command safety check.
             (LuaSafe.get_field l hooks "execute")
-            (LuaSafe.copy l 1)
+            (NativePicker.push_value l 1)
             (LuaSafe.invoke l 1 0))
           (do
             ; A user override receives unpack(opts.fargs), just like the
@@ -613,7 +604,7 @@
             (if (|| (> n 64000)
                   (== (LuaApi.integer (LuaApi.Raw.lua_checkstack l (LuaApi.c (+ n 8)))) 0))
               (LuaSafe.bad l "too many Telescope command arguments"))
-            (LuaSafe.copy l current)
+            (NativePicker.push_value l current)
             (let (mut i) 1)
             (while (<= i n)
               (do (NativePicker.at l args i) (set i (+ i 1))))
@@ -628,7 +619,7 @@
           (1 (do (convert l 1) 0))
           (2 (do
             (if (!= (LuaApi.type_at l 1) 4) (LuaSafe.bad l "expected keyword name"))
-            (LuaSafe.copy l 1)
+            (NativePicker.push_value l 1)
             (LuaApi.boolean l true)
             (NativePicker.key_set l -10004)
             0))
@@ -638,9 +629,9 @@
           (6 (run_command l true))
           (7 (enter l))
           (10 (load l 1 true))
-          (11 (do (if (> (LuaApi.top l) 0) (LuaSafe.copy l 1) (LuaApi.Raw.lua_pushnil l)) 1))
+          (11 (do (if (> (LuaApi.top l) 0) (NativePicker.push_value l 1) (LuaApi.Raw.lua_pushnil l)) 1))
           (12 (do
-            (if (NativePicker.check_table l 1) (LuaSafe.copy l 1) (LuaApi.table l 0 0))
+            (if (NativePicker.check_table l 1) (NativePicker.push_value l 1) (LuaApi.table l 0 0))
             (LuaApi.set_field l -10004 "_config")
             0))
           (13 (load l 2 false))

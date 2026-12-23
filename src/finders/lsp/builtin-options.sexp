@@ -177,8 +177,8 @@
       (count count) ((error :finder_callback) -1)))
   (fn luaopen_telescope__builtin_options ((raw Int)) (returns Int)
     (match (finder_metafield raw)
-      (1001 (finder_meta_get raw))
-      (1002 (finder_meta_set raw))
+      (1001 (em_index_thunk raw))
+      (1002 (ship_cb_picker_assign raw))
       (_ (LuaApi.finish raw (PickerOptionsBridge.dispatch raw)))))
   (fn native_builtin_options_install ((l Std.Foreign.C.VoidPtr) (module Int)) (returns Unit)
     (do

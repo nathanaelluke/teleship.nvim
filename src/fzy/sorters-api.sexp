@@ -9,15 +9,15 @@
     (fn call ((l Std.Foreign.C.VoidPtr) (fn_ref Int) (args (Std.Array Int)) (nresults Int))
       (returns Unit) (errors :callback)
       (do
-        (LuaSafe.copy l fn_ref)
-        (for (arg args) (LuaSafe.copy l arg))
+        (NativePicker.push_value l fn_ref)
+        (for (arg args) (NativePicker.push_value l arg))
         (LuaSafe.invoke l (Std.Array.len args) nresults)))
 
     (fn method ((l Std.Foreign.C.VoidPtr) (slot Int) (key String)
                 (args (Std.Array Int)) (nresults Int)) (returns Unit) (errors :callback)
       (do
         (LuaSafe.get_field l slot key)
-        (for (arg args) (LuaSafe.copy l arg))
+        (for (arg args) (NativePicker.push_value l arg))
         (LuaSafe.invoke l (Std.Array.len args) nresults)))
 
     (fn tail ((l Std.Foreign.C.VoidPtr) (fn_ref Int) (args (Std.Array Int))) (returns Int) (errors :callback)
@@ -32,7 +32,7 @@
         (let address (LuaApi.callback l "ship_cb_sorter"))
         (if (== (Std.Foreign.C.VoidPtr.to_bits address) 0x0) (LuaSafe.bad l "missing native sorter callback"))
         (NativePicker.push_int l op)
-        (LuaSafe.copy l owner)
+        (NativePicker.push_value l owner)
         (NativePicker.push_int l parameter)
         (LuaApi.Raw.lua_pushcclosure l address (LuaApi.c 3))))
 
@@ -42,12 +42,6 @@
         (closure l op owner parameter)
         (LuaSafe.set_field l slot key)))
 
-    (fn truth ((l Std.Foreign.C.VoidPtr) (slot Int) (field String)) (returns Bool) (errors :callback)
-      (do
-        (LuaSafe.get_field l slot field)
-        (let value (NativePicker.at_bool l -1))
-        (LuaApi.pop l 1)
-        value))
     (fn filtered ((l Std.Foreign.C.VoidPtr) (index Int)) (returns Bool)
       (&& (== (LuaApi.type_at l index) 3) (Std.Float.numeric_equal (NativePicker.m_float l index) -1.0)))
     (fn give_score ((l Std.Foreign.C.VoidPtr) (score Std.Float)) (returns Int)
@@ -83,12 +77,12 @@
         (LuaSafe.get_field l 1 key)
         (if (NativePicker.at_bool l -1)
           (do
-            (LuaSafe.copy l 1)
+            (NativePicker.push_value l 1)
             (let has_prompt (|| (== id 11) (== id 12)))
-            (if has_prompt (LuaSafe.copy l 2))
+            (if has_prompt (NativePicker.push_value l 2))
             (LuaSafe.invoke l (if has_prompt 2 1) 0))
           (LuaApi.pop l 1))
-        (if (&& (== id 11) (truth l 1 "discard"))
+        (if (&& (== id 11) (LuaSafe.truth l 1 "discard"))
           (do
             (let config (LuaSafe.result l 1 "_discard_state"))
             (LuaSafe.get_field l config "prompt")
@@ -108,7 +102,7 @@
             (let items (LuaSafe.result l -1 "filtered"))
             (if (Std.Bool.not (NativePicker.check_table l items))
               (LuaSafe.bad l "missing sorter discard state"))
-            (LuaSafe.copy l 3)
+            (NativePicker.push_value l 3)
             (if mark
               (do
                 (if (NativePicker.bad_key l 3) (LuaSafe.bad l "invalid ordinal"))
@@ -152,11 +146,11 @@
           (if (== op 112) (if plain 0 2)
             (if (== op 14)
               (if (discard_items l self)
-                (do (LuaSafe.copy l ordinal) (NativePicker.key_get l -2)
+                (do (NativePicker.push_value l ordinal) (NativePicker.key_get l -2)
                     (if (NativePicker.at_bool l -1) 1 (if plain 0 2)))
                 (if plain 0 2))
               (do
-                (LuaSafe.copy l self) (LuaSafe.copy l prompt) (LuaSafe.copy l ordinal)
+                (NativePicker.push_value l self) (NativePicker.push_value l prompt) (NativePicker.push_value l ordinal)
                 (LuaSafe.invoke l 3 1)
                 (if (NativePicker.at_bool l -1) 1 2)))))
         (NativePicker.set_top l (- f 1))
@@ -170,11 +164,11 @@
           (if (discard_items l self)
             (do
               (if (NativePicker.bad_key l ordinal) (LuaSafe.bad l "invalid ordinal"))
-              (LuaSafe.copy l ordinal)
+              (NativePicker.push_value l ordinal)
               (LuaApi.boolean l true)
               (NativePicker.key_set l -3)))
           (do
-            (LuaSafe.copy l self) (LuaSafe.copy l prompt) (LuaSafe.copy l ordinal)
+            (NativePicker.push_value l self) (NativePicker.push_value l prompt) (NativePicker.push_value l ordinal)
             (LuaSafe.invoke l 3 0)))
         (NativePicker.set_top l (- f 1))))
     ; Pushes self:scoring_function(q, ordinal, entry, add, filter).
@@ -191,7 +185,7 @@
             (LuaApi.Raw.lua_pushnumber l (fzy_value l q ordinal sep))
             pure)
           (do
-            (for (arg [self q ordinal entry add filter]) (LuaSafe.copy l arg))
+            (for (arg [self q ordinal entry add filter]) (NativePicker.push_value l arg))
             (LuaSafe.invoke l 6 1)
             false))))
 
@@ -211,7 +205,7 @@
                    (filter Int) (ordinal Int) (native Bool) (pure Bool) (address Std.Foreign.C.VoidPtr))
       (returns Int) (errors :callback)
       (do
-        (if (NativePicker.at_bool l prompt) (LuaSafe.copy l prompt) (LuaApi.push l ""))
+        (if (NativePicker.at_bool l prompt) (NativePicker.push_value l prompt) (LuaApi.push l ""))
         (let q (LuaApi.top l))
         (let scored_natively (scoring l self q ordinal entry add filter address))
         (let score (LuaApi.top l))
@@ -274,10 +268,10 @@
         (while (< i count)
           (do
             (LuaApi.table l 0 2)
-            (LuaSafe.copy l (+ out 1))
+            (NativePicker.push_value l (+ out 1))
             (NativePicker.push_int l (Std.Array.Buf.at spans (* 2 i)))
             (LuaApi.rawset l (LuaApi.c -3))
-            (LuaSafe.copy l (+ out 2))
+            (NativePicker.push_value l (+ out 2))
             (NativePicker.push_int l (Std.Array.Buf.at spans (+ (* 2 i) 1)))
             (LuaApi.rawset l (LuaApi.c -3))
             (set i (+ i 1))
@@ -424,7 +418,7 @@
                 (LuaApi.Raw.lua_pushcclosure l (LuaApi.callback l "ship_cb_sorter") (LuaApi.c 2)))
               (do
                 (NativePicker.push_int l 108)
-                (LuaSafe.copy l fzy)
+                (NativePicker.push_value l fzy)
                 (method l fzy "get_score_floor" [] 1)
                 (LuaApi.Raw.lua_pushcclosure l (LuaApi.callback l "ship_cb_sorter") (LuaApi.c 3))))
             (LuaSafe.set_field l obj "scoring_function")))
@@ -455,7 +449,7 @@
       (do
         (LuaApi.get_field l -10002 "vim")
         (LuaSafe.get_field l -1 "o")
-        (let smart (if (truth l -1 "smartcase") 1 0))
+        (let smart (if (LuaSafe.truth l -1 "smartcase") 1 0))
         (bind l obj "scoring_function" 105 -10004 smart)
         (bind l obj "highlighter" 106 -10004 smart)))
 
@@ -472,7 +466,7 @@
           (_ ()))
         ; Install the public class only after filling the fresh object,
         ; matching Lua table construction even if Sorter.__newindex was set.
-        (LuaSafe.copy l -10004)
+        (NativePicker.push_value l -10004)
         (let _ (LuaApi.Raw.lua_setmetatable l (LuaApi.c obj)))
         (NativePicker.set_top l obj)
         1))
@@ -481,11 +475,11 @@
     ; not stringify it, and guard user-provided entry metatables.
     (fn field_at ((l Std.Foreign.C.VoidPtr) (slot Int) (key Int)) (returns Int) (errors :callback)
       (do
-        (let table (LuaSafe.absolute l slot))
-        (let index (LuaSafe.absolute l key))
+        (let table (LuaApi.absolute l slot))
+        (let index (LuaApi.absolute l key))
         (if (Std.Bool.not (NativePicker.check_table l table))
           (LuaSafe.bad l "expected a tag entry"))
-        (LuaSafe.copy l index)
+        (NativePicker.push_value l index)
         (NativePicker.key_get l table)
         (if (&& (== (LuaApi.type_at l -1) 0)
                 (!= (LuaApi.integer (LuaApi.Raw.lua_getmetatable l (LuaApi.c table))) 0))
@@ -495,8 +489,8 @@
             (if (== (Std.Foreign.C.VoidPtr.to_bits read) 0x0)
               (LuaSafe.bad l "missing native tag callback"))
             (LuaApi.Raw.lua_pushcclosure l read (LuaApi.c 0))
-            (LuaSafe.copy l table)
-            (LuaSafe.copy l index)
+            (NativePicker.push_value l table)
+            (NativePicker.push_value l index)
             (LuaSafe.invoke l 2 1)))
         (LuaApi.top l)))
 
@@ -509,7 +503,7 @@
         (let existing (field_at l tags value))
         (if (Std.Bool.not (NativePicker.at_bool l existing))
           (do
-            (LuaSafe.copy l value)
+            (NativePicker.push_value l value)
             (LuaApi.boolean l true)
             (NativePicker.key_set l tags)))
         (NativePicker.set_top l before)))
@@ -562,7 +556,7 @@
 
     (fn prefilter_query ((l Std.Foreign.C.VoidPtr)) (returns Int) (errors :callback)
       (if (Std.Bool.not (prefilter_split l -10004 2))
-        (do (NativePicker.push_int l 0) (LuaSafe.copy l 2) 2)
+        (do (NativePicker.push_int l 0) (NativePicker.push_value l 2) 2)
         (do
           (let rest (LuaApi.top l))
           (let query (- rest 1))
@@ -574,7 +568,7 @@
             (NativePicker.push_int l
               (if (sorter_substrings true false false (LuaApi.bytes l query) (LuaApi.bytes l tag)
                     (Std.Array.Buf.new)) 0 -1)))
-          (LuaSafe.copy l rest)
+          (NativePicker.push_value l rest)
           2)))
 
     (fn prefilter ((l Std.Foreign.C.VoidPtr)) (returns Int) (errors :callback)

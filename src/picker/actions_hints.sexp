@@ -35,10 +35,7 @@
           (if visible (TelescopeScreenABI.close l win))
           (let buf (int_field l active "buf"))
           (if (alive_id l "buf" buf)
-            (do
-              (api l "buf_delete") (push_int l buf)
-              (A.table l 0 1) (bool_set l (A.top l) "force" true)
-              (if (Std.Bool.not (A.call l 2 0)) (A.pop l 1))))
+            (delete_buffer l buf))
           visible)))
     (fn hint_watch ((l L) (active Int) (prompt Int)) (returns Unit) (errors :callback)
       (do

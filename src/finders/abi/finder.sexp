@@ -60,16 +60,19 @@
             (erase l -2)
             (push_value l opts)
             (finder_call l 1 1)))))
+    ; Number the row an entry maker returned, unless it skipped the line.
+    (fn finder_accept ((l Std.Foreign.C.VoidPtr) (index Int)) (returns Unit) (errors :finder_callback)
+      (if (at_bool l -1)
+        (do
+          (if (Std.Bool.not (check_table l -1)) (finder_raise l "entry_maker did not return a table"))
+          (finder_index l (LuaApi.top l) index))))
     (fn finder_make ((l Std.Foreign.C.VoidPtr) (finder Int) (slot Int) (index Int))
       (returns Unit) (errors :finder_callback)
       (do
         (LuaApi.get_field l finder "entry_maker")
         (push_value l slot)
         (finder_call l 1 1)
-        (if (at_bool l -1)
-          (do
-            (if (Std.Bool.not (check_table l -1)) (finder_raise l "entry_maker did not return a table"))
-            (finder_index l (LuaApi.top l) index)))))
+        (finder_accept l index)))
 
     (fn finder_method ((l Std.Foreign.C.VoidPtr) (dest Int) (key String) (op Int))
       (returns Unit)
@@ -345,22 +348,14 @@
   (fn finder_metafield ((raw Int)) (returns Int)
     (LuaApi.Raw.lua_tointeger (LuaApi.pointer (Std.Bits.of_int raw))
         (Std.Foreign.C.Int.from_bits 0xffffd8ed)))
-  (fn finder_meta_get ((raw Int)) (returns Int)
-    (do
-      (LuaApi.Raw.lua_gettable (LuaApi.pointer (Std.Bits.of_int raw)) (Std.Foreign.C.Int.from_bits 0x1))
-      1))
-  (fn finder_meta_set ((raw Int)) (returns Int)
-    (do
-      (LuaApi.Raw.lua_settable (LuaApi.pointer (Std.Bits.of_int raw)) (Std.Foreign.C.Int.from_bits 0x1))
-      0))
   (fn finder_finish ((raw Int) (n Int)) (returns Int)
     (if (== n -2)
       (LuaApi.integer (FinderBridge.pause raw (Std.Foreign.C.Int.from_bits 0x2)))
       (LuaApi.finish raw n)))
   (fn luaopen_telescope_finders ((raw Int)) (returns Int)
     (match (finder_metafield raw)
-      (1001 (finder_meta_get raw))
-      (1002 (finder_meta_set raw))
+      (1001 (em_index_thunk raw))
+      (1002 (ship_cb_picker_assign raw))
       (_ (finder_finish raw (FinderBridge.dispatch raw)))))
   (fn luaopen_telescope_finders_async_static_finder ((raw Int)) (returns Int)
     (if (== (finder_metafield raw) 0)

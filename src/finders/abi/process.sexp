@@ -303,10 +303,7 @@
               (push_value l (.maker c))
               (LuaApi.Raw.lua_pushlstring l raw)
               (finder_call l 1 1)))
-          (if (at_bool l -1)
-            (do
-              (if (Std.Bool.not (check_table l -1)) (finder_raise l "entry_maker did not return a table"))
-              (finder_index l (LuaApi.top l) index))))))
+          (finder_accept l index))))
 
     (fn finder_line ((l Std.Foreign.C.VoidPtr) (f Int) (s Int) (raw Std.Bytes) (c Collect)) (returns Unit)
       (errors :finder_callback)

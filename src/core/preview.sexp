@@ -3,7 +3,6 @@
 ; handles. Byte ranges are zero-based and half-open unless stated otherwise.
 (add
   (module TelescopePreview
-    (fn str ((n Int)) (returns String) (Std.Int.to_string n))
     (fn integer ((s String)) (returns Int) (errors (:preview String))
       (match (Std.String.to_int s)
         ((Std.Option.Some n)
@@ -16,9 +15,6 @@
         ((error :not_a_float) (error (:preview "invalid number")))))
     (fn flag ((s String)) (returns Bool) (errors (:preview String))
       (match s ("1" true) ("0" false) (_ (error (:preview "invalid flag")))))
-    (fn bit ((b Bool)) (returns String) (if b "1" "0"))
-    (fn csv ((fields (Std.Array String))) (returns String)
-      (Std.String.join fields (~sep ",")))
     (fn bytes ((h String)) (returns Std.Bytes) (errors (:preview String))
       (match (Std.Bytes.from_hex h)
         (raw raw)
@@ -49,7 +45,7 @@
           (if (!= kind "file") "skip"
             (if (&& maybe hook) "mime"
               (if (above size limit) "filesize"
-                (csv ["read" (bit maybe) (bit (Std.Bool.not (above size highlight)))])))))))
+                (text_csv ["read" (text_bit maybe) (text_bit (Std.Bool.not (above size highlight)))])))))))
 
     ; Each frame covers at most 32 KiB. A line may cross arbitrarily many
     ; frames: carry its absolute start and whether the last byte was CR. Only
@@ -77,20 +73,20 @@
                 (if (== b 10)
                   (do
                     (let at (+ offset i))
-                    (Std.String.Buf.push_str spans (str pos))
+                    (Std.String.Buf.push_str spans (Std.Int.to_string pos))
                     (Std.String.Buf.push_str spans ":")
-                    (Std.String.Buf.push_str spans (str (if (&& cr (> at pos)) (- at 1) at)))
+                    (Std.String.Buf.push_str spans (Std.Int.to_string (if (&& cr (> at pos)) (- at 1) at)))
                     (Std.String.Buf.push_str spans ",")
                     (set pos (+ at 1))))
                 (set cr (== b 13))
                 (set i (+ i 1))))
             (if (&& last (< pos end))
               (do
-                (Std.String.Buf.push_str spans (str pos))
+                (Std.String.Buf.push_str spans (Std.Int.to_string pos))
                 (Std.String.Buf.push_str spans ":")
-                (Std.String.Buf.push_str spans (str end))
+                (Std.String.Buf.push_str spans (Std.Int.to_string end))
                 (Std.String.Buf.push_str spans ",")))
-            (++ (csv [(str pos) (bit cr) ""]) (Std.String.Buf.freeze spans))))))
+            (++ (text_csv [(Std.Int.to_string pos) (text_bit cr) ""]) (Std.String.Buf.freeze spans))))))
 
     (fn jump ((first Int) (last Int) (col Int) (colend Int) (count Int))
       (returns String)
@@ -98,10 +94,10 @@
         (do
           (let stop (if (> last count) count last))
           (let cols (&& (> col 0) (> colend 0)))
-          (csv [(str (- first 1)) (str (- stop 1))
-                (str (if cols (- col 1) 0))
-                (str (if (&& cols (== stop last)) (- colend 1) -1))
-                (str (+ first (/ (- stop first) 2)))]))))
+          (text_csv [(Std.Int.to_string (- first 1)) (Std.Int.to_string (- stop 1))
+                (Std.Int.to_string (if cols (- col 1) 0))
+                (Std.Int.to_string (if (&& cols (== stop last)) (- colend 1) -1))
+                (Std.Int.to_string (+ first (/ (- stop first) 2)))]))))
 
     (fn message ((height Int) (width Int) (label_width Int)) (returns String)
       (errors (:preview String))
@@ -109,8 +105,8 @@
         (if (|| (< height 1) (< width 1)) (error (:preview "invalid window size")))
         (let row (- (/ height 2) 1))
         (let col (/ (- (- width label_width) 4) 2))
-        (csv [(str (if (< row 0) 0 row)) (str (if (< col 0) 0 col))
-              (str (if (> height 3) 3 height)) (str (if (== height 1) 1 2))])))
+        (text_csv [(Std.Int.to_string (if (< row 0) 0 row)) (Std.Int.to_string (if (< col 0) 0 col))
+              (Std.Int.to_string (if (> height 3) 3 height)) (Std.Int.to_string (if (== height 1) 1 2))])))
 
     (fn scroll ((kind String) (direction Int)) (returns String) (errors (:preview String))
       (do
@@ -120,7 +116,7 @@
           ("vertical" (if positive "<C-E>" "<C-Y>"))
           ("horizontal" (if positive "zl" "zh"))
           (_ (error (:preview "invalid scroll command")))))
-        (++ (str (if positive direction (- 0 direction))) key)))
+        (++ (Std.Int.to_string (if positive direction (- 0 direction))) key)))
 
     ; The last non-terminator line must contain vim: and :ft=NAME:.
     ; Only the name is returned; never execute the modeline as an option.
@@ -216,8 +212,8 @@
         (let lower (- line context))
         (let start (if custom_range first (if (< lower 0) 0 lower)))
         (let finish (if custom_range last (+ line context)))
-        (let base (if cat ["" "" ""] [(str line) (str start) (str finish)]))
-        (let paging (if cat "less -RS" (++ "less -RS +" (str start))))
+        (let base (if cat ["" "" ""] [(Std.Int.to_string line) (Std.Int.to_string start) (Std.Int.to_string finish)]))
+        (let paging (if cat "less -RS" (++ "less -RS +" (Std.Int.to_string start))))
         (let args
           (if (== maker "custom") []
             (if directory
@@ -226,9 +222,9 @@
               (match maker
                 ("bat"
                   (do
-                    (let cmd (if cat [(text_hex "bat")] [(text_hex "bat") (text_hex "--highlight-line") (text_hex (str line))]))
+                    (let cmd (if cat [(text_hex "bat")] [(text_hex "bat") (text_hex "--highlight-line") (text_hex (Std.Int.to_string line))]))
                     (let pager (if less [(text_hex "--pager") (text_hex paging)]
-                      (if cat [] [(text_hex "-r") (text_hex (plus (str start) ":" (str finish)))])))
+                      (if cat [] [(text_hex "-r") (text_hex (plus (Std.Int.to_string start) ":" (Std.Int.to_string finish)))])))
                     (Std.Array.append (Std.Array.append cmd pager)
                       [(text_hex "--style=plain") (text_hex "--color=always") (text_hex "--paging=always") (text_hex "--") path])))
                 ("cat"
@@ -236,10 +232,10 @@
                     [(text_hex "echo") (text_hex "Binary file found. These files cannot be displayed!")]
                     (if less
                       (if cat [(text_hex "less") (text_hex "-RS") path]
-                        [(text_hex "less") (text_hex "-RS") (text_hex (++ "+" (str start))) path])
+                        [(text_hex "less") (text_hex "-RS") (text_hex (++ "+" (Std.Int.to_string start))) path])
                       [(text_hex "cat") (text_hex "--") path])))
                 (_ (error (:preview "Needs maker")))))))
-        (csv (Std.Array.append base args))))
+        (text_csv (Std.Array.append base args))))
 
     (fn git ((kind String) (value String) (file String) (status String)
              (gitdir String) (toplevel String))
@@ -271,7 +267,7 @@
           (do
             (if (&& (!= kind "git_file_diff") (Std.String.starts_with value (~prefix "2d")))
               (error (:preview "invalid Git revision")))
-            (csv (Std.Array.append [style] (Std.Array.append base args)))))))
+            (text_csv (Std.Array.append [style] (Std.Array.append base args)))))))
 
     (fn search_query ((kind String) (value String) (scope String)) (returns String)
       (errors (:preview String))
@@ -306,7 +302,7 @@
     (fn hexdigit ((b Int)) (returns Bool)
       (|| (TelescopePath.digit b) (|| (&& (>= b 65) (<= b 70)) (&& (>= b 97) (<= b 102)))))
     (fn git_span ((row Int) (start Int) (end Int) (group_name String)) (returns String)
-      (++ (Std.String.join [(str row) (str start) (str end) group_name] (~sep ":")) ","))
+      (++ (Std.String.join [(Std.Int.to_string row) (Std.Int.to_string start) (Std.Int.to_string end) group_name] (~sep ":")) ","))
 
     ; git log --graph includes extra columns before the commit identifier.
     ; Byte columns (not character indexes) are required by nvim_buf_set_extmark.
@@ -372,7 +368,7 @@
                   (do
                     (let line (Std.String.join ["  " (pad_right (text event) 14) "▏"
                           (pad_right (text pattern) 8) " " (text cmd)] (~sep "")))
-                    (Std.String.Buf.push_str out (bit (flag selected)))
+                    (Std.String.Buf.push_str out (text_bit (flag selected)))
                     (Std.String.Buf.push_str out (text_hex line))
                     (Std.String.Buf.push_str out ","))))
               (_ (error (:preview "invalid autocmd row"))))
@@ -383,8 +379,8 @@
       (errors (:preview String))
       (do
         (if (|| (< width 0) (> width 65536)) (error (:preview "invalid autocmd width")))
-        (let header (Std.String.join [" augroup: " name " - [ " (str count) " entries ]"] (~sep "")))
-        (csv [(text_hex header) (text_hex (Std.String.repeat "─" (~count width))) (str (+ row 1)) (str row)])))
+        (let header (Std.String.join [" augroup: " name " - [ " (Std.Int.to_string count) " entries ]"] (~sep "")))
+        (text_csv [(text_hex header) (text_hex (Std.String.repeat "─" (~count width))) (Std.Int.to_string (+ row 1)) (Std.Int.to_string row)])))
 
     (fn highlight_row ((line String)) (returns String)
       (do
@@ -393,7 +389,7 @@
         (if (|| (< start 0) (< delim 0)) ""
           (do
             (let name (Std.Clone.clone (Std.String.Slice.take_bytes line (~count delim))))
-            (++ (Std.String.join [(text_hex name) (str start) (text_hex line)] (~sep ":")) ",")))))
+            (++ (Std.String.join [(text_hex name) (Std.Int.to_string start) (text_hex line)] (~sep ":")) ",")))))
 
     (fn highlight_rows ((data String)) (returns String)
       (do
@@ -423,7 +419,7 @@
         (while (&& (< i height) (< i count))
           (do
             (if (> i 0) (Std.String.Buf.push_str out ","))
-            (Std.String.Buf.push_str out (str (if (== sorting "ascending") i (- (- height i) 1))))
+            (Std.String.Buf.push_str out (Std.Int.to_string (if (== sorting "ascending") i (- (- height i) 1))))
             (set i (+ i 1))))
         (Std.String.Buf.freeze out)))
 
@@ -488,7 +484,7 @@
               (Std.String.Buf.push_str out arg)
               (if (== i 1)
                 (Std.String.Buf.push_str out
-                  (++ "," (csv [(text_hex "--no-optional-locks") (text_hex "-c") (text_hex "core.fsmonitor=false")
+                  (++ "," (text_csv [(text_hex "--no-optional-locks") (text_hex "-c") (text_hex "core.fsmonitor=false")
                               (text_hex "-c") (text_hex "color.ui=false")]))))
               (if flags
                 (do
@@ -530,17 +526,17 @@
           (do (set i (+ i 1)) (set scale (* scale 1024))))
         ; The upstream format is decimal to one place for <=9 units, then
         ; truncates to an integer. Use ties-to-even without floating drift.
-        (let label (if (> n (* scale 9)) (str (/ n scale))
+        (let label (if (> n (* scale 9)) (Std.Int.to_string (/ n scale))
           (do
             (let whole (/ (* n 10) scale))
             (let rem (* 2 (Std.Int.remainder (* n 10) scale)))
             (let up (|| (> rem scale) (&& (== rem scale) (== (Std.Int.remainder whole 2) 1))))
             (let tenths (if up (+ whole 1) whole))
-            (plus (str (/ tenths 10)) "." (str (Std.Int.remainder tenths 10))))))
+            (plus (Std.Int.to_string (/ tenths 10)) "." (Std.Int.to_string (Std.Int.remainder tenths 10))))))
         (pad_left (++ label (Std.Array.at suffix i)) 5)))
 
     (fn ls_span ((start Int) (end Int) (name String)) (returns String)
-      (++ (Std.String.join [(str start) (str end) name] (~sep ":")) ";"))
+      (++ (Std.String.join [(Std.Int.to_string start) (Std.Int.to_string end) name] (~sep ":")) ";"))
 
     (fn listing_row ((row String) (user_width Int) (group_width Int)
                      (windows Bool) (short Bool)) (returns String)
@@ -555,7 +551,7 @@
             (let perms (permission_string raw_mode))
             (let head (Std.Clone.clone (Std.String.Slice.take_bytes perms (~count 1))))
             (let group_name (group head))
-            (let dirs (bit (== head "d")))
+            (let dirs (text_bit (== head "d")))
             (let file (path_arg filename))
             (if short
               (plus dirs file (++ "|" (ls_span 0 (/ (Std.String.raw_byte_len file) 2) group_name)))
@@ -624,19 +620,19 @@
             ("file" (title (if (== factory "file_previewer") "cat" "vimgrep")))
             ("live" (title "vimgrep"))
             (_ (title mode))))
-        (csv [mode factory caption (if (is_commits kind) "4" "1")])))
+        (text_csv [mode factory caption (if (is_commits kind) "4" "1")])))
 
     (fn cycle_index ((current Int) (delta Int) (size Int)) (returns String)
       (errors (:preview String))
       (do
         (if (<= size 0) (error (:preview "invalid preview list size")))
         (let step (+ (- current 1) delta))
-        (str (+ 1 (- step (* size (Std.Int.floor_divide step size)))))))
+        (Std.Int.to_string (+ 1 (- step (* size (Std.Int.floor_divide step size)))))))
 
     (fn dispatch ((op String) (items (Std.Array String))) (returns String)
       (errors (:preview String))
       (match (tuple op items)
-        ((tuple "mime" [mime]) (bit (binary (text mime))))
+        ((tuple "mime" [mime]) (text_bit (binary (text mime))))
         ((tuple "plan" [kind size limit highlight ft mime hook])
           (plan kind (integer size) limit highlight (flag ft) mime (flag hook)))
         ((tuple "lines" [chunk offset start cr last elapsed timeout])
@@ -675,7 +671,7 @@
         ((tuple "maker" [custom bat cat])
           (if (flag custom) "custom" (if (flag bat) "bat" (if (flag cat) "cat" "missing"))))
         ((tuple "enabled" [local_opt global_opt])
-          (bit (&& (!= local_opt "off") (|| (!= global_opt "off") (== local_opt "on")))))
+          (text_bit (&& (!= local_opt "off") (|| (!= global_opt "off") (== local_opt "on")))))
         ((tuple "git_spans" [kind offset rows]) (log_spans kind (integer offset) rows))
         ((tuple "autocmd_rows" [group_name rows]) (autocmd_rows group_name rows))
         ((tuple "autocmd_header" [name width count row])
@@ -686,7 +682,7 @@
         ((tuple "picker_title" [title_text default_text])
           (if (== default_text "") title_text (plus title_text (text_hex " ─ ") default_text)))
         ((tuple "man" [section page col])
-          (csv [(plus page "2f" section) (text_hex "man") (path_arg section) (path_arg page)
+          (text_csv [(plus page "2f" section) (text_hex "man") (path_arg section) (path_arg page)
             (text_hex (if (flag col) "col" "cat")) (if (flag col) (text_hex "-bx") "")]))
         ((tuple "git_readonly" [kind value file status gitdir toplevel])
           (readonly kind (git kind
@@ -697,7 +693,7 @@
           (if (is_commits (text kind))
             (do
               (let step (+ (- (integer index) 1) (integer delta)))
-              (str (+ 1 (- step (* 4 (Std.Int.floor_divide step 4))))))
+              (Std.Int.to_string (+ 1 (- step (* 4 (Std.Int.floor_divide step 4))))))
             "1"))
         ((tuple "help_langs" [langs fallback]) (help_langs (text langs) (flag fallback)))
         ((tuple "listing" [data user_width group_width windows short])

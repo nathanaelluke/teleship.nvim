@@ -55,7 +55,7 @@
         (do
           (let (tuple name description) item)
           (LuaApi.push s name)
-          (PV.put s order i)
+          (NativePicker.put s order i)
           (LuaApi.push s description)
           (LuaApi.set_field s descriptions name)
           (set i (+ i 1))))

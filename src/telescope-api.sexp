@@ -27,7 +27,7 @@
       (do
         (NativeConfig.get_raw s index key)
         (let typ (LuaApi.type_at s -1))
-        (let result (if (== typ 0) otherwise (!= (PV.bool s -1) 0)))
+        (let result (if (== typ 0) otherwise (NativePicker.at_bool s -1)))
         (LuaApi.pop s 1)
         result))
     (fn mount ((s Std.Foreign.C.VoidPtr) (dir String) (prompt String) (hidden Bool) (?preview Bool (= true)) (?opts_idx Int (= 0)) (?defaults_idx Int (= 0))) (returns Int)
@@ -59,8 +59,8 @@
       (do
         (NativeConfig.get_raw s 1 "fargs")
         (let args (LuaApi.top s))
-        (let count (PV.length s args))
-        (PV.rawget s args 1)
+        (let count (NativePicker.length s args))
+        (NativePicker.at s args 1)
         (let label (LuaApi.text s -1))
         (LuaApi.pop s 1)
         (if (Std.Bool.not (|| (== label "find_files") (== label "live_grep")))
@@ -76,7 +76,7 @@
             (let (mut i) 2)
             (while (<= i count)
               (do
-                (PV.rawget s args i)
+                (NativePicker.at s args i)
                 (let word (LuaApi.text s -1))
                 (LuaApi.pop s 1)
                 (match (Std.String.split_once word (~on "="))
@@ -101,7 +101,7 @@
     (fn typename ((s Std.Foreign.C.VoidPtr) (slot Int)) (returns String) (errors :callback)
       (do
         (LuaApi.get_field s -10002 "type")
-        (PV.duplicate s slot)
+        (NativePicker.push_value s slot)
         (LuaSafe.invoke s 1 1)
         (let name (LuaApi.text s -1))
         (LuaApi.pop s 1)
@@ -149,11 +149,11 @@
     (fn open ((s Std.Foreign.C.VoidPtr)) (returns Int) (errors :callback)
       (do
         (PV.field s "fn" "has") (LuaApi.push s "nvim-0.11") (LuaSafe.invoke s 1 1)
-        (if (!= (PV.num s -1) 1) (LuaSafe.bad s "Telescope.nvim requires at least nvim-0.11."))
+        (if (!= (NativePicker.at_int s -1) 1) (LuaSafe.bad s "Telescope.nvim requires at least nvim-0.11."))
         (LuaApi.pop s 1)
         (PV.vim s "g")
         (LuaSafe.get_field s -1 "loaded_telescope")
-        (let loaded (&& (== (LuaApi.type_at s -1) 3) (== (PV.num s -1) 1)))
+        (let loaded (&& (== (LuaApi.type_at s -1) 3) (== (NativePicker.at_int s -1) 1)))
         (LuaApi.pop s 2)
         (if (Std.Bool.not loaded)
           (do
@@ -178,9 +178,9 @@
         (let out (Std.String.Buf.new))
         (Std.String.Buf.push_str out "<pre>\n\nValid keys for {opts.defaults}")
         (let (mut i) 1)
-        (while (<= i (PV.length s names))
+        (while (<= i (NativePicker.length s names))
           (do
-            (PV.rawget s names i)
+            (NativePicker.at s names i)
             (let key (LuaApi.text s -1))
             (LuaSafe.get_field s descriptions key)
             (if (!= (LuaApi.type_at s -1) 4) (LuaSafe.bad s (++ "Missing description: " key)))
@@ -249,11 +249,11 @@
       (let base (LuaApi.top s))
       (let source (== (LuaApi.type_at s -10003) 6))
       (if source
-        (LuaSafe.copy s -10003)
+        (NativePicker.push_value s -10003)
         (do
           (let module (LuaSafe.module_table s (LuaApi.text s -10003)))
           (LuaSafe.get_field s module (LuaApi.text s -10004))))
-      (if (> base 0) (LuaSafe.copy s 1) (LuaApi.Raw.lua_pushnil s))
+      (if (> base 0) (NativePicker.push_value s 1) (LuaApi.Raw.lua_pushnil s))
       ; Only native sources can use the internal nil,error convention.
       ; Ignore all successful extension returns, including nil,anything.
       (LuaSafe.invoke s 1 (if source -1 0))

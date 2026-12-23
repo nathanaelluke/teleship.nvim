@@ -6,7 +6,7 @@
   (add
     (fn install_cache ((l L) (target Int)) (returns Unit)
       (do
-        (let dest (S.absolute l target))
+        (let dest (LuaApi.absolute l target))
         (let loader (A.callback l "luaopen_telescope_pickers"))
         (if (!= (Std.Foreign.C.VoidPtr.to_bits loader) 0x0)
           (for (op [58 59])

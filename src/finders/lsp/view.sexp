@@ -13,7 +13,7 @@
         (let entry (LuaApi.top l))
         (if (&& (check_table l entry) (Std.Bool.not (finder_flag l entry "symbol_type")))
           (do
-            (let kind (ls_field l 1 "kind"))
+            (let kind (history_action_field l 1 "kind"))
             (history_action_write l entry "symbol_type" kind)
             (set_top l entry)))
         1))
@@ -93,13 +93,13 @@
       (do
         (let base (LuaApi.top l))
         (let op (int_field l session "op"))
-        (let opts (ls_field l session "opts"))
-        (let values (ls_field l session "defaults"))
+        (let opts (history_action_field l session "opts"))
+        (let values (history_action_field l session "defaults"))
         ; Workspace entry/preview/sorter factories can observe the exact
         ; opt-out value. Document and dynamic symbols do not set this key.
         (if (== op 6)
           (do
-            (let prior (ls_field l opts "ignore_filename"))
+            (let prior (history_action_field l opts "ignore_filename"))
             (if (== (LuaApi.type_at l prior) 0)
               (do
                 (LuaApi.boolean l false)

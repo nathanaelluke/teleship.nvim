@@ -177,6 +177,11 @@
             (if (&& (Std.Bool.not (bool_field l 1 "_writing")) (Std.Bool.not (bool_field l 1 "_queued")))
               (do (bool_set l 1 "_queued" true) (schedule_picker l 46 epoch)))))
         0))
+    (fn delete_buffer ((l L) (buf Int)) (returns Unit) (errors :callback)
+      (do
+        (api l "buf_delete") (push_int l buf)
+        (A.table l 0 1) (bool_set l (A.top l) "force" true)
+        (if (Std.Bool.not (A.call l 2 0)) (A.pop l 1))))
     (fn clean_window ((l L) (name String)) (returns Unit)
       (do
         (TelescopeScreenABI.close l (int_field l 1 (++ name "_win")))
@@ -191,10 +196,7 @@
         (clear l 1 external_key)
         (clear l 1 (++ owner "_bufnr"))
         (if (&& (Std.Bool.not external) (alive_id l "buf" buf))
-          (do
-            (api l "buf_delete") (push_int l buf) (A.table l 0 1)
-            (bool_set l (A.top l) "force" true)
-            (if (Std.Bool.not (A.call l 2 0)) (A.pop l 1))))))
+          (delete_buffer l buf))))
     ; Only buffers allocated by this session may be removed. In particular a
     ; caller-supplied previewer can replace its window's buffer with a real file.
     (fn close_picker ((l L)) (returns Bool) (errors :callback)

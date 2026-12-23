@@ -11,10 +11,7 @@
     (alias F TelescopeLayout)
     (alias P TelescopeStrategies)
     (fn bind ((s L) (at Int) (key String) (op String)) (returns Unit)
-      (do
-        (A.push s op)
-        (T.closure s "ship_cb_telescope_layout_action" 1)
-        (A.set_field s at key)))
+      (T.bind s at key op (~symbol "ship_cb_telescope_layout_action")))
     (fn register ((s L)) (returns Int) (errors (:preview String))
       (do
         (K.require_module s "telescope.actions.mt")
@@ -34,9 +31,9 @@
         (K.require_module s name)
         (let module_at (A.top s))
         (K.lookup s module_at func)
-        (PV.duplicate s arg)
+        (NativePicker.push_value s arg)
         (PV.call s 1 1)
-        (PV.remove s module_at)
+        (NativePicker.erase s module_at)
         (A.top s)))
     (fn number ((s L) (at Int) (key String)) (returns Int)
       (do (B.raw_field s at key) (B.take_number s)))
@@ -47,15 +44,15 @@
         (B.raw_field s status "layout")
         (B.raw_field s (A.top s) "preview")
         (B.raw_field s (A.top s) "winid")
-        (let visible (K.truth s -1))
+        (let visible (NativePicker.at_bool s -1))
         (B.raw_field s picker "previewer")
         (let active (A.top s))
         (B.raw_field s picker "hidden_previewer")
         (let hidden (A.top s))
-        (match (F.toggle_preview (K.truth s active) visible (K.truth s hidden))
-          ("hide" (do (PV.duplicate s active) (B.store_field s picker "hidden_previewer")
+        (match (F.toggle_preview (NativePicker.at_bool s active) visible (NativePicker.at_bool s hidden))
+          ("hide" (do (NativePicker.push_value s active) (B.store_field s picker "hidden_previewer")
             (P.unset s picker "previewer") true))
-          ("show" (do (PV.duplicate s hidden) (B.store_field s picker "previewer")
+          ("show" (do (NativePicker.push_value s hidden) (B.store_field s picker "previewer")
             (P.unset s picker "hidden_previewer") true))
           (_ false))))
     (fn field_value ((s L) (at Int) (field String)) (returns String)
@@ -72,9 +69,9 @@
         (K.lookup s (A.top s) "_configurations")
         (K.lookup s (A.top s) name)
         (let answer (if (== (A.type_at s -1) 5)
-          (do (K.lookup s (A.top s) key) (K.truth s -1))
+          (do (K.lookup s (A.top s) key) (NativePicker.at_bool s -1))
           (P.supports name key)))
-        (PV.resize s top)
+        (NativePicker.set_top s top)
         answer))
     (fn toggle ((s L) (picker Int) (key String)) (returns Bool) (errors (:invalid String) (:preview String))
       (do
@@ -127,22 +124,22 @@
         (let entries (Std.Array.Buf.new))
         (let (mut i) 1)
         (if (!= (A.type_at s choices) 5) (error (:preview "missing layout cycle list")))
-        (while (<= i (PV.length s choices))
+        (while (<= i (NativePicker.length s choices))
           (do
-            (PV.rawget s choices i)
+            (NativePicker.at s choices i)
             (Std.Array.Buf.push entries (cycle_kind s (A.top s)))
             (A.pop s 1)
             (set i (+ i 1))))
-        (let old (S.str (number s picker "__layout_index")))
+        (let old (Std.Int.to_string (number s picker "__layout_index")))
         (let change (Std.String.split (F.cycle direction old (Std.Array.Buf.take entries)) (~on ",")))
         (let selected (S.int (Std.Array.at change 0)))
-        (B.number s selected) (B.store_field s picker "__layout_index")
-        (PV.rawget s choices selected)
+        (NativePicker.push_int s selected) (B.store_field s picker "__layout_index")
+        (NativePicker.at s choices selected)
         (let entry (A.top s))
         (match (Std.Array.at change 1)
           ("name"
             (do
-              (PV.duplicate s entry) (B.store_field s picker "layout_strategy")
+              (NativePicker.push_value s entry) (B.store_field s picker "layout_strategy")
               (A.table s 0 0) (B.store_field s picker "layout_config")))
           ("table"
             (do
@@ -152,7 +149,7 @@
           (_
             (do
               (PV.vim s "inspect")
-              (PV.duplicate s entry)
+              (NativePicker.push_value s entry)
               (PV.call s 1 1)
               (error (:preview (interpolate "Not a valid layout setup: " (hole (A.text s -1))
                 "\nShould be a string or a table"))))))
@@ -162,8 +159,8 @@
         (if (== source "own") (B.raw_field s entry "previewer")
           (if (== (A.type_at s all) 5)
             (do
-              (PV.rawget s all (if (== source "first") 1 (number s picker "current_previewer_index")))
-              (if (Std.Bool.not (K.truth s -1)) (do (A.pop s 1) (A.Raw.lua_pushnil s))))
+              (NativePicker.at s all (if (== source "first") 1 (number s picker "current_previewer_index")))
+              (if (Std.Bool.not (NativePicker.at_bool s -1)) (do (A.pop s 1) (A.Raw.lua_pushnil s))))
             (A.Raw.lua_pushnil s)))
         (B.store_field s picker "previewer")
         true))
@@ -174,12 +171,12 @@
           ("open" (register s))
           ("missing"
             (do
-              (A.get_field s -10002 "tostring") (PV.duplicate s 2)
+              (A.get_field s -10002 "tostring") (NativePicker.push_value s 2)
               (PV.call s 1 1)
               (error (:preview (++ "'telescope.actions.layout' does not have a value: " (A.text s -1))))))
           (_
             (do
-              (PV.resize s 1)
+              (NativePicker.set_top s 1)
               (let picker (fetch s "telescope.actions.state" "get_current_picker" 1))
               (if (!= (A.type_at s picker) 5) (error (:preview "no active picker")))
               (let change (match op
@@ -193,7 +190,7 @@
               (if change
                 (do
                   (K.lookup s picker "full_layout_update")
-                  (PV.duplicate s picker)
+                  (NativePicker.push_value s picker)
                   (LuaSafe.invoke s 1 0)))
               0))))))
   (module (foreign "C") TelescopeLayoutActionInvoke

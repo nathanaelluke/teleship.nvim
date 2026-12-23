@@ -52,6 +52,12 @@
       (do (LuaApi.push l value) (LuaApi.set_field l tab key)))
     (fn clear ((l Std.Foreign.C.VoidPtr) (tab Int) (key String)) (returns Unit)
       (do (LuaApi.Raw.lua_pushnil l) (LuaApi.set_field l tab key)))
+    ; Push { "i", "n" }.
+    (fn both_modes ((l Std.Foreign.C.VoidPtr)) (returns Unit)
+      (do
+        (LuaApi.table l 2 0)
+        (LuaApi.push l "i") (put l -2 1)
+        (LuaApi.push l "n") (put l -2 2)))
     (fn failure ((l Std.Foreign.C.VoidPtr) (message String)) (returns Int)
       (do (LuaApi.push l message) -1))
     (fn bad_key ((l Std.Foreign.C.VoidPtr) (slot Int)) (returns Bool)

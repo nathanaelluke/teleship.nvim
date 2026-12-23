@@ -51,10 +51,7 @@
           (set_top l (- manager 1))
           (let active (active_query l token))
           (if (&& active (Std.Bool.not (bool_field l 1 "_drawing_pending")))
-            (do
-              (bool_set l 1 "_drawing_pending" true)
-              (PV.vim l "defer_fn") (picker_closure l 52 token) (push_int l 50)
-              (S.invoke l 2 0)))
+            (batch_draw l token))
           active)))
     ; True when the query is no longer active (process_result returns true).
     (fn process_entry_at ((l L) (token Int) (entry Int)) (returns Bool) (errors :callback)
@@ -260,7 +257,7 @@
                       (S.invoke l 1 1)
                       (A.get_field l -1 "warn")
                       (A.push l "Finder failed with msg: ")
-                      (S.copy l err)
+                      (push_value l err)
                       (S.invoke l 2 0)))))))
           (set_top l before)
           (if (&& latest (Std.Bool.not (bool_field l 1 "closed"))) (submit_prompt l))))))

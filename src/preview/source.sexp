@@ -6,7 +6,7 @@
       (if (NativePicker.check_table s idx)
         (do
           (PV.optional s idx key)
-          (let value (if (== (LuaApi.type_at s -1) 3) (PV.num s -1) default))
+          (let value (if (== (LuaApi.type_at s -1) 3) (NativePicker.at_int s -1) default))
           (LuaApi.pop s 1)
           value)
         default))
@@ -14,7 +14,7 @@
       (if (NativePicker.check_table s idx)
         (do
           (PV.optional s idx key)
-          (let value (if (== (LuaApi.type_at s -1) 1) (!= (PV.bool s -1) 0) default))
+          (let value (if (== (LuaApi.type_at s -1) 1) (NativePicker.at_bool s -1) default))
           (LuaApi.pop s 1)
           value)
         default))
@@ -35,6 +35,19 @@
 
     ; Keep raw byte content (NUL and non-UTF-8 included). The API takes a
     ; list with no trailing phantom line. Strip CR only when followed by LF.
+    ; Leaves nvim_cmd and its arguments for `:normal! keys` on the stack.
+    (fn normal ((s Std.Foreign.C.VoidPtr) (keys String)) (returns Unit)
+      (do
+        (PV.api s "nvim_cmd")
+        (LuaApi.table s 0 3)
+        (let cmd (LuaApi.top s))
+        (put_str s cmd "cmd" "normal")
+        (put_bool s cmd "bang" true)
+        (LuaApi.table s 1 0)
+        (LuaApi.push s keys)
+        (NativePicker.put s -2 1)
+        (LuaApi.set_field s cmd "args")
+        (LuaApi.table s 0 0)))
     (fn lines ((s Std.Foreign.C.VoidPtr) (data Std.Bytes)) (returns Unit)
       (do
         (let length (Std.Bytes.len data))
@@ -50,13 +63,13 @@
                 (PV.push_bytes s (Std.Bytes.Slice.take
                   (Std.Bytes.Slice.drop data (~count begin)) (~count (- end begin))))
                 (set n (+ n 1))
-                (PV.put s -2 n)
+                (NativePicker.put s -2 n)
                 (set begin (+ i 1))))
             (set i (+ i 1))))
         (if (< begin length)
           (do
             (PV.push_bytes s (Std.Bytes.Slice.drop data (~count begin)))
-            (PV.put s -2 (+ n 1))))))
+            (NativePicker.put s -2 (+ n 1))))))
 
     ; A synchronous libuv operation reports (result) or (nil, errmsg, code).
     (fn uv_call ((s Std.Foreign.C.VoidPtr) (argc Int)) (returns Unit) (errors (:preview String))
@@ -65,7 +78,7 @@
         (if (== (LuaApi.type_at s -2) 0)
           (do
             (let message (LuaApi.text s -1))
-            (PV.resize s -3)
+            (NativePicker.set_top s -3)
             (error (:preview message))))
         (LuaApi.pop s 1)))
     (fn max_size ((s Std.Foreign.C.VoidPtr) (opts Int)) (returns Int)
@@ -76,8 +89,8 @@
             (do
               (LuaApi.get_field s -1 "filesize_limit")
               (let mode (LuaApi.type_at s -1))
-              (let limit (if (&& (== mode 1) (== (PV.bool s -1) 0)) -1
-                (if (== mode 3) (PV.num s -1) 25)))
+              (let limit (if (&& (== mode 1) (Std.Bool.not (NativePicker.at_bool s -1))) -1
+                (if (== mode 3) (NativePicker.at_int s -1) 25)))
               (LuaApi.pop s 1)
               limit)
             25))
@@ -111,7 +124,7 @@
       (do
         (if (!= (LuaApi.type_at s path) 4) (error (:preview "expected a file path")))
         (PV.field s "uv" "fs_stat")
-        (PV.duplicate s path)
+        (NativePicker.push_value s path)
         (uv_call s 1)
         (let kind (str_option s -1 "type" ""))
         (let size (int_option s -1 "size" -1))
@@ -120,11 +133,11 @@
         (let max (max_size s opts))
         (if (&& (>= max 0) (> size max)) (error (:preview "File exceeds preview filesize_limit")))
         (PV.field s "uv" "fs_open")
-        (PV.duplicate s path)
+        (NativePicker.push_value s path)
         (LuaApi.push s "r")
         (LuaApi.Raw.lua_pushinteger s 0)
         (uv_call s 3)
-        (let fd (PV.num s -1))
+        (let fd (NativePicker.at_int s -1))
         (LuaApi.pop s 1)
         (let data
           (match (read_file s fd size)
@@ -136,17 +149,17 @@
       (do
         (if (!= (LuaApi.type_at s source) 3) (error (:preview "expected a live buffer")))
         (PV.api s "nvim_buf_get_lines")
-        (PV.duplicate s source)
+        (NativePicker.push_value s source)
         (LuaApi.Raw.lua_pushinteger s 0)
         (LuaApi.Raw.lua_pushinteger s -1)
         (LuaApi.boolean s false)
         (PV.call s 4 1)))
     (fn start_command ((s Std.Foreign.C.VoidPtr) (argv Int) (opts Int)) (returns Unit) (errors (:preview String))
       (do
-        (if (|| (Std.Bool.not (NativePicker.check_table s argv)) (== (PV.length s argv) 0))
+        (if (|| (Std.Bool.not (NativePicker.check_table s argv)) (== (NativePicker.length s argv) 0))
           (error (:preview "expected a nonempty argv list")))
         (PV.vim s "system")
-        (PV.duplicate s argv)
+        (NativePicker.push_value s argv)
         (LuaApi.table s 0 3)
         (PV.optional s opts "cwd")
         (LuaApi.set_field s -2 "cwd")
@@ -170,9 +183,9 @@
         (start_command s argv opts)
         (let handle (LuaApi.top s))
         (LuaApi.get_field s handle "wait")
-        (PV.duplicate s handle)
+        (NativePicker.push_value s handle)
         (LuaApi.Raw.lua_pushinteger s (int_option s opts "timeout" 2500))
         (PV.call s 2 1)
-        (PV.remove s handle)
+        (NativePicker.erase s handle)
         (command_result s handle)
-        (PV.remove s handle)))))
+        (NativePicker.erase s handle)))))

@@ -20,8 +20,8 @@
         (let (mut index) 1)
         (if (> count 1)
           (do
-            (let opts (ls_field l session "opts"))
-            (let choose (ls_field l opts "select_hierarchy_item"))
+            (let opts (history_action_field l session "opts"))
+            (let choose (history_action_field l opts "select_hierarchy_item"))
             (if (check_callback l choose)
               (do
                 (push_value l list)
@@ -57,8 +57,8 @@
             (set i (+ i 1))
             (at l result i)
             (let response (LuaApi.top l))
-            (let item (ls_field l response (if incoming "from" "to")))
-            (let ranges (ls_field l response "fromRanges"))
+            (let item (history_action_field l response (if incoming "from" "to")))
+            (let ranges (history_action_field l response "fromRanges"))
             (if (&& (check_table l item) (check_table l ranges))
               (do
                 (ls_uri l "to_fname" "uri_to_fname")
@@ -71,7 +71,7 @@
                   (do
                     (set j (+ j 1))
                     (at l ranges j)
-                    (let start (ls_field l (LuaApi.top l) "start"))
+                    (let start (history_action_field l (LuaApi.top l) "start"))
                     (LuaApi.table l 0 4)
                     (let row (LuaApi.top l))
                     (assign l row "filename" file)
@@ -130,7 +130,7 @@
             (set i (+ i 1))
             (at l 1 i)
             (let item (LuaApi.top l))
-            (let path (ls_field l item "filename"))
+            (let path (history_action_field l item "filename"))
             (push_value l path)
             (key_get l by_path)
             (if (Std.Bool.not (at_bool l -1))

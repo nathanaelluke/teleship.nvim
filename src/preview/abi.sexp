@@ -2,22 +2,6 @@
 ; caller's stack intact until a protected API invocation returns.
 (add
   (module PV
-    (fn resize ((s Std.Foreign.C.VoidPtr) (n Int)) (returns Unit)
-      (LuaApi.Raw.lua_settop s (LuaApi.c n)))
-    (fn rawget ((s Std.Foreign.C.VoidPtr) (idx Int) (key Int)) (returns Unit)
-      (LuaApi.rawgeti s (LuaApi.c idx) (LuaApi.c key)))
-    (fn put ((s Std.Foreign.C.VoidPtr) (idx Int) (key Int)) (returns Unit)
-      (LuaApi.rawseti s (LuaApi.c idx) (LuaApi.c key)))
-    (fn length ((s Std.Foreign.C.VoidPtr) (idx Int)) (returns Int)
-      (Std.Foreign.C.Size.to_int (LuaApi.Raw.lua_objlen s (LuaApi.c idx))))
-    (fn duplicate ((s Std.Foreign.C.VoidPtr) (idx Int)) (returns Unit)
-      (LuaApi.Raw.lua_pushvalue s (LuaApi.c idx)))
-    (fn remove ((s Std.Foreign.C.VoidPtr) (idx Int)) (returns Unit)
-      (LuaApi.Raw.lua_remove s (LuaApi.c idx)))
-    (fn num ((s Std.Foreign.C.VoidPtr) (idx Int)) (returns Int)
-      (LuaApi.safe_lua_int s idx))
-    (fn bool ((s Std.Foreign.C.VoidPtr) (idx Int)) (returns Int)
-      (LuaApi.integer (LuaApi.Raw.lua_toboolean s (LuaApi.c idx))))
     (fn push_bytes ((s Std.Foreign.C.VoidPtr) (bytes Std.Bytes.Slice)) (returns Unit)
       (do
         (let out (Std.Bytes.Buf.new (~capacity (Std.Bytes.len bytes))))
@@ -34,12 +18,12 @@
       (do
         (LuaApi.get_field s -10002 "vim")
         (LuaApi.get_field s -1 name)
-        (remove s -2)))
+        (NativePicker.erase s -2)))
     (fn field ((s Std.Foreign.C.VoidPtr) (lib String) (name String)) (returns Unit)
       (do
         (vim s lib)
         (LuaApi.get_field s -1 name)
-        (remove s -2)))
+        (NativePicker.erase s -2)))
     (fn api ((s Std.Foreign.C.VoidPtr) (name String)) (returns Unit) (field s "api" name))
     ; Entry/options metatables may run user code. Never let a Lua error
     ; unwind through an allocating Ship frame. Required fields propagate;
@@ -56,16 +40,16 @@
       (do
         (let previous (- (LuaApi.top s) 1))
         (match (LuaSafe.set_field s idx key)
-          (_ ()) ((error :callback) (resize s previous)))))
+          (_ ()) ((error :callback) (NativePicker.set_top s previous)))))
     (fn method ((s Std.Foreign.C.VoidPtr) (obj Int) (name String) (results Int)) (returns Unit)
       (errors (:preview String))
-      (do (get s obj name) (duplicate s obj) (call s 1 results)))
+      (do (get s obj name) (NativePicker.push_value s obj) (call s 1 results)))
     (fn set_buffer_option ((s Std.Foreign.C.VoidPtr) (buf Int) (key String) (value Int))
       (returns Unit) (errors (:preview String))
       (do
         (api s "nvim_set_option_value")
         (LuaApi.push s key)
-        (duplicate s value)
+        (NativePicker.push_value s value)
         (LuaApi.table s 0 1)
         (LuaApi.Raw.lua_pushinteger s buf)
         (LuaApi.set_field s -2 "buf")

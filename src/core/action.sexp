@@ -2,9 +2,6 @@
 ; this module produces compact, ordered instructions for those bindings.
 (add
   (module TelescopeAction
-    (fn bit ((value Bool)) (returns String) (if value "1" "0"))
-    (fn str ((n Int)) (returns String) (Std.Int.to_string n))
-    (fn csv ((fields (Std.Array String))) (returns String) (Std.String.join fields (~sep ",")))
 
     ; Look for a Lua assignment or named function on the defining line.
     ; Keep the final table component and strip the argument list like the
@@ -142,7 +139,7 @@
         (let amount (if (== target "preview")
           (Std.Float.floored (* speed (Std.Float.from_int direction)))
           (* (Std.Float.floored speed) (Std.Float.from_int direction))))
-        (str (Std.Float.whole_to_int amount))))
+        (Std.Int.to_string (Std.Float.whole_to_int amount))))
 
     ; Compact keymap plans. Hex-encoded names sort in byte order; normal
     ; mode wins ties. Return indices, not callback descriptions, to the host.
@@ -164,7 +161,7 @@
                   (if (&& (|| (Std.Bool.not only) (== key mode))
                           (&& (!= name (text_hex "which_key")) (!= name (text_hex "nop"))))
                     (Std.Array.Buf.push keys (Std.String.join
-                      [name (if (== key "n") "0" "1") (str i)] (~sep "!"))))))
+                      [name (if (== key "n") "0" "1") (Std.Int.to_string i)] (~sep "!"))))))
               (_ (error (:action "invalid hint entry"))))))
         (Std.Array.Buf.sort keys)
         (let n (Std.Array.Buf.len keys))
@@ -175,7 +172,7 @@
         (let bottom (|| (< (* prompt 5) (* 4 screen))
           (&& (< (* prompt 5) (* 6 screen)) (< (+ results preview) (* 2 screen)))))
         (let out (Std.String.Buf.new))
-        (Std.String.Buf.push out (csv [(str rows) (bit bottom)]))
+        (Std.String.Buf.push out (text_csv [(Std.Int.to_string rows) (text_bit bottom)]))
         (set i 0)
         (while (&& (< i n) (< i capacity))
           (do

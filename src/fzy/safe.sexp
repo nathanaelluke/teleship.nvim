@@ -18,13 +18,10 @@
       (LuaApi.Raw.lua_concat l (LuaApi.Raw.lua_gettop l))
       1))
   (module LuaSafe
-    (fn absolute ((l Std.Foreign.C.VoidPtr) (index Int)) (returns Int) (LuaApi.absolute l index))
     (fn invoke ((l Std.Foreign.C.VoidPtr) (args Int) (results Int)) (returns Unit) (errors :callback)
       (if (Std.Bool.not (LuaApi.call l args results)) (error :callback)))
     (fn bad ((l Std.Foreign.C.VoidPtr) (message String)) (returns Unit) (errors :callback)
       (do (LuaApi.push l message) (error :callback)))
-    (fn copy ((l Std.Foreign.C.VoidPtr) (index Int)) (returns Unit)
-      (LuaApi.Raw.lua_pushvalue l (LuaApi.c index)))
     ; Preserve __newindex behavior when assigning into a user-owned table.
     ; This helper consumes the value at the top, just like lua_setfield.
     (fn set_field ((l Std.Foreign.C.VoidPtr) (index Int) (key String)) (returns Unit) (errors :callback)
@@ -42,20 +39,20 @@
         (if guarded
           (do
             (push_safe_index l)
-            (copy l slot)
+            (NativePicker.push_value l slot)
             (LuaApi.push l key)
-            (copy l value)
+            (NativePicker.push_value l value)
             (invoke l 3 0))
           (do
             (LuaApi.push l key)
-            (copy l value)
+            (NativePicker.push_value l value)
             (LuaApi.rawset l (LuaApi.c slot))))
         (LuaApi.pop l 1)))
     (fn assign ((l Std.Foreign.C.VoidPtr) (index Int) (key String) (value Int))
       (returns Unit) (errors :callback)
       (do
         (let slot (LuaApi.absolute l index))
-        (copy l value)
+        (NativePicker.push_value l value)
         (set_field l slot key)))
     ; One closure per VM, kept in the registry instead of a fresh closure per
     ; protected lookup.
@@ -71,7 +68,7 @@
               (bad l "unavailable native field lookup"))
             (LuaApi.Raw.lua_pushcclosure l lookup (LuaApi.c 0))
             (LuaApi.push l "telescope.ship_safe_index")
-            (copy l -2)
+            (NativePicker.push_value l -2)
             (LuaApi.rawset l (LuaApi.c -10000))))))
     ; The stock __index of gen_from_file (make_entry op 13), gen_from_string
     ; (op 4) and set_default_entry_mt (op 3) only does raw reads unless
@@ -127,7 +124,7 @@
                 (if (!= (LuaApi.integer (LuaApi.Raw.lua_toboolean l (LuaApi.c -1))) 0)
                   (do
                     (LuaApi.push l key)
-                    (copy l -2)
+                    (NativePicker.push_value l -2)
                     (LuaApi.rawset l (LuaApi.c cur))))
                 true)
               (do
@@ -159,7 +156,7 @@
           (do
             (LuaApi.push l key)
             (let k (LuaApi.top l))
-            (copy l k)
+            (NativePicker.push_value l k)
             (LuaApi.rawget l (LuaApi.c slot))
             (if (== (LuaApi.type_at l -1) 0)
               (do
@@ -177,7 +174,7 @@
                       (if (== kind 0) (set done true)
                         (if (&& (== kind 5) (< depth 100))
                           (do
-                            (copy l k)
+                            (NativePicker.push_value l k)
                             (LuaApi.rawget l (LuaApi.c -2))
                             (if (!= (LuaApi.type_at l -1) 0) (set done true)
                               (do
@@ -188,8 +185,8 @@
                           (do
                             (LuaApi.pop l 1)
                             (push_safe_index l)
-                            (copy l cur)
-                            (copy l k)
+                            (NativePicker.push_value l cur)
+                            (NativePicker.push_value l k)
                             (invoke l 2 1)
                             (set pure false)
                             (set done true))))))))
@@ -207,4 +204,18 @@
         (LuaApi.get_field l -10002 "require")
         (LuaApi.push l name)
         (invoke l 1 1)
-        (LuaApi.top l)))))
+        (LuaApi.top l)))
+    (fn truth ((l Std.Foreign.C.VoidPtr) (slot Int) (key String)) (returns Bool) (errors :callback)
+      (do
+        (get_field l slot key)
+        (let value (NativePicker.at_bool l -1))
+        (LuaApi.pop l 1)
+        value))
+    ; A callback with its operation number and one owner as upvalues.
+    (fn closure ((l Std.Foreign.C.VoidPtr) (symbol String) (op Int) (owner Int)) (returns Unit) (errors :callback)
+      (do
+        (let address (LuaApi.callback l symbol))
+        (if (== (Std.Foreign.C.VoidPtr.to_bits address) 0x0) (bad l "missing native callback"))
+        (NativePicker.push_int l op)
+        (NativePicker.push_value l owner)
+        (LuaApi.Raw.lua_pushcclosure l address (LuaApi.c 2))))))

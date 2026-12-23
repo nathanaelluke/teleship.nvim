@@ -156,13 +156,15 @@
             (Std.Array.Buf.push names (LuaApi.text s -1))
             (LuaApi.pop s 1)
             (set i (+ 1 i))))
-        (let mode (TelescopeNativeGrep.inspect (Std.Array.Buf.freeze names) (PV.length s base) blank))
+        (let argv (Std.Array.Buf.freeze names))
+        (let mode (TelescopeNativeGrep.inspect argv (PV.length s base) blank))
         (NativeEditor.put_bool s opts "__matches" (.files mode))
         (NativeEditor.put_bool s opts "__inverted" (.invert mode))
         (if (.add_json mode) (NativeGrepUI.add_arg s flags "--json"))
         (if blank (NativeGrepUI.add_arg s flags "-v"))
         (LuaApi.boolean s fixed)
-        (LuaApi.push s (if blank "^[[:space:]]*$"
+        ; sgrep has no [[:space:]]; its \s matches the same lines.
+        (LuaApi.push s (if blank (if (== (Std.Array.at argv 0) "sgrep") "^\\s*$" "^[[:space:]]*$")
           (if (|| regex (.literal mode)) needle (TelescopeNativeGrep.literal_pattern needle))))
         (PV.duplicate s paths)
         (LuaApi.Raw.lua_pushcclosure s (LuaApi.callback s "ship_cb_native_grep_argv") (LuaApi.c 4))

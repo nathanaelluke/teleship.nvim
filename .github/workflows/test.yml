@@ -87,3 +87,16 @@ jobs:
       - name: Regression, lifetime, upstream, extension and API tests
         if: matrix.nvim == 'linux-x86_64'
         run: sh test/ci-parity.sh "$PWD/runtime"
+      - name: Regression tests with Ship's own search tools
+        if: matrix.nvim == 'linux-x86_64'
+        run: |
+          mkdir "$RUNNER_TEMP/ship-tools" && cd "$RUNNER_TEMP/ship-tools"
+          for tool in sgrep sfd; do
+            curl -fsSLO --retry 3 "https://ship-lang.dev/$tool/$tool-0.1.0-linux-x86_64.tar.gz"
+          done
+          shasum -a 256 -c - <<'EOF'
+          50dd257a446bfa6af82ca9b71bb443b04ec536a970de6860caf0d9debe5fefd4  sgrep-0.1.0-linux-x86_64.tar.gz
+          6ccb0c3cec9a6332ee30a4a196f331eec259b2247e2ebea78d4b8c1654137147  sfd-0.1.0-linux-x86_64.tar.gz
+          EOF
+          for archive in *.tar.gz; do tar xzf "$archive"; done
+          cd "$GITHUB_WORKSPACE" && PATH="$RUNNER_TEMP/ship-tools:$PATH" sh test/check.sh

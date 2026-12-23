@@ -7,8 +7,8 @@ the `:Telescope` command, options, mappings and extensions are the same, so
     :Telescope find_files
     :Telescope live_grep
 <
-live_grep and grep_string need ripgrep. Git pickers need Git. Run
-`:checkhealth telescope` if something is missing.
+live_grep and grep_string need sgrep, or ripgrep where sgrep isn't available.
+Git pickers need Git. Run `:checkhealth telescope` if something is missing.
 
 Requires Neovim 0.11+ on Linux or macOS, x86-64 or ARM64.
 

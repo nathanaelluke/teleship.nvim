@@ -13,8 +13,8 @@ write("Alpha.txt")
 write("Alpha note.txt")
 write("Beta.txt")
 write(".secret")
--- APFS rejects invalid UTF-8. Exercise a literal newline on both platforms.
-local raw=vim.fn.has("mac")==1 and "ship-⛵\n.txt" or "invalid-"..string.char(0xff).."\n.txt"
+-- APFS rejects invalid UTF-8 and sgrep cannot print it. The newline works everywhere.
+local raw=(vim.fn.has("mac")==1 or vim.fn.executable("sgrep")==1) and "ship-⛵\n.txt" or "invalid-"..string.char(0xff).."\n.txt"
 write(raw)
 local results,err=m.search(root,"Alpha")
 assert(results,err)

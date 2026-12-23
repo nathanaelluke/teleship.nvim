@@ -14,10 +14,10 @@ vim.cmd("checkhealth telescope")
 local report
 vim.wait(5000, function()
   report = table.concat(vim.api.nvim_buf_get_lines(0, 0, -1, false), "\n")
-  return report:find("rg: ", 1, true) ~= nil
+  return report:find("rg: ") ~= nil or report:find("sgrep: ", 1, true) ~= nil
 end)
 assert(#vim.api.nvim_get_runtime_file("lua/telescope/health.lua", true) == 1)
 assert(not report:find("Checking external dependencies.*Checking external dependencies"), report)
 assert(report:find("Checking external dependencies", 1, true), report)
-assert(report:find("rg: ", 1, true), report)
+assert(report:find("rg: ", 1, true) or report:find("sgrep: ", 1, true), report)
 print("PASS: plugin startup, checkhealth and original Telescope help tags")

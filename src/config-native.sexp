@@ -66,7 +66,7 @@
         (strings s values "cycle_layout_list" ["horizontal" "vertical"])
         (strings s values "borderchars" ["─" "│" "─" "│" "╭" "╮" "╯" "╰"])
         (strings s values "vimgrep_arguments"
-          ["rg" "--color=never" "--no-heading" "--with-filename" "--line-number" "--column" "--smart-case"])
+          [(if (match (NativeHealth.available s "sgrep") (yes yes) ((error _) false)) "sgrep" "rg") "--color=never" "--no-heading" "--with-filename" "--line-number" "--column" "--smart-case"])
         (LuaApi.table s 0 5)
         (let layouts (LuaApi.top s))
         (layout s layouts "horizontal" 0.8 0.9 "bottom" 120)

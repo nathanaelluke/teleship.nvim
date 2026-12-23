@@ -346,6 +346,16 @@
           (set_number l s "pending" 0)
           (finder_record l f s full c))))
 
+    ; A command that runs once keeps all its rows. Each time their number has
+    ; doubled, expect as many again; see LuaApi.delay_gc.
+    (fn finder_pace ((l Std.Foreign.C.VoidPtr) (f Int) (s Int)) (returns Unit)
+      (if (&& (!= f 0) (bool_field l f "_once"))
+        (do
+          (let rows (int_field l f "_count"))
+          (let paced (int_field l s "paced"))
+          (if (&& (>= rows 1000) (< rows 500000) (>= rows (* 2 paced)))
+            (do (set_number l s "paced" rows) (LuaApi.delay_gc l rows 600))))))
+
     (fn finder_feed ((l Std.Foreign.C.VoidPtr) (f Int) (s Int) (bytes Std.Bytes) (eof Bool))
       (returns Unit) (errors :finder_callback)
       (do
@@ -387,6 +397,7 @@
           (if eof
             ()
             (do
+              (finder_pace l f s)
               (let remaining (.matched scanner))
               (set_number l s "prefix" remaining)
               (Std.Bytes.Buf.truncate (.line scanner) (- (Std.Bytes.Buf.len (.line scanner)) remaining))

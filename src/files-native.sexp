@@ -54,7 +54,7 @@
             (set i (+ i 1))))
         (tuple
           (Std.Process.command tool (~args (Std.Array.Buf.freeze argv)) (~cwd (Std.Option.Some cwd)))
-          (if (== tool "where") 10 0))))
+          (if (line_output tool) 10 0))))
 
     (fn acquire ((cwd String) (flags String) (term String) (dirs (Std.Array String)))
       (returns (Std.Array Std.Bytes))
@@ -63,7 +63,7 @@
       (do
         (let (mut entries) (Std.Array.empty))
         (let (mut done) false)
-        (for (tool ["rg" "fd" "fdfind" "find" "where"])
+        (for (tool ["sgrep" "sfd" "rg" "fd" "fdfind" "find" "where"])
           (if (Std.Bool.not done)
             (do
               (let (tuple command separator) (command_for tool cwd flags term dirs))
@@ -76,7 +76,7 @@
                 ((error (:not_found _)) ())
                 ((error (:permission_denied msg)) (error (:file_source msg)))
                 ((error (:io_error msg)) (error (:file_source msg)))))))
-        (if done entries (error (:file_source "Install ripgrep, fd, or find")))))
+        (if done entries (error (:file_source "Install sgrep, ripgrep, fd, or find")))))
 
     (fn search ((cwd String) (prompt String) (flags String) (term String) (dirs (Std.Array String)) (limit Int))
       (returns Result)

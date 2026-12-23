@@ -9,12 +9,13 @@
       (match (NativeTelescope.text_opt s opts name)
         ((Std.Option.Some value) value)
         (_ (Std.Option.with_default (NativeTelescope.text_opt s defaults name) (~default fallback)))))
-    (fn tool ((s Std.Foreign.C.VoidPtr)) (returns String) (errors (:preview String))
+    ; Ship's tools come first. sgrep cannot list through symlinks, sfd can.
+    (fn tool ((s Std.Foreign.C.VoidPtr) (follow Bool)) (returns String) (errors (:preview String))
       (do
         (let (mut found) "")
-        (for (tool ["rg" "fd" "fdfind" "find" "where"])
+        (for (tool [(if follow "sfd" "sgrep") (if follow "sgrep" "sfd") "rg" "fd" "fdfind" "find" "where"])
           (if (&& (== found "") (NativeHealth.available s tool)) (set found tool)))
-        (if (== found "") (error (:preview "Install ripgrep, fd, or find")) found)))
+        (if (== found "") (error (:preview "Install sgrep, ripgrep, fd, or find")) found)))
     (fn splitter ((code Int)) (returns String)
       (do
         (let out (Std.Bytes.Buf.new (~capacity 1)))
@@ -30,7 +31,7 @@
         (let n (Std.Array.len base))
         (let (mut i) 0)
         (match program
-          ((or "rg" "fd" "fdfind")
+          ((or "sgrep" "sfd" "rg" "fd" "fdfind")
             (do
               ; Add flags before an explicit option terminator. Existing
               ; positional tokens and all user-provided arguments survive.
@@ -38,16 +39,16 @@
                 (do (Std.Array.Buf.push out (Std.Array.at base i)) (set i (+ i 1))))
               (if (command_flag flags 0) (Std.Array.Buf.push out (git_enc "--hidden")))
               (if (command_flag flags 1) (Std.Array.Buf.push out (git_enc "--no-ignore")))
-              (if (command_flag flags 2) (Std.Array.Buf.push out (git_enc "--no-ignore-parent")))
+              (if (&& (command_flag flags 2) (Std.Bool.not (ship_tool program))) (Std.Array.Buf.push out (git_enc "--no-ignore-parent")))
               (if (command_flag flags 3) (Std.Array.Buf.push out (git_enc "-L")))
-              (if (&& named (== program "rg"))
+              (if (&& named (file_lister program))
                 (do (Std.Array.Buf.push out (git_enc "-g"))
                     (Std.Array.Buf.push out (++ "2a" (++ name "2a")))))
-              (if (&& (== i n) (!= program "rg") named (Std.String.starts_with name (~prefix "2d")))
+              (if (&& (== i n) (Std.Bool.not (file_lister program)) named (Std.String.starts_with name (~prefix "2d")))
                 (Std.Array.Buf.push out "2d2d"))
               (while (< i n)
                 (do (Std.Array.Buf.push out (Std.Array.at base i)) (set i (+ i 1))))
-              (if (!= program "rg")
+              (if (Std.Bool.not (file_lister program))
                 (if named (Std.Array.Buf.push out name)
                   (if has_dirs (Std.Array.Buf.push out "2e"))))
               (for (dir dirs) (Std.Array.Buf.push out dir))))
@@ -149,13 +150,13 @@
                   (Std.Array.Buf.push base (Std.Bytes.to_hex (LuaApi.bytes s -1)))
                   (LuaApi.pop s 1)
                   (if (|| (== text "--null") (== text "-0") (== text "--print0")
-                          (== text "-print0") (&& (== text "-z") (!= program "rg")))
+                          (== text "-print0") (&& (== text "-z") (Std.Bool.not (file_lister program))))
                     (set separator 0))
                   (set i (+ i 1))))
               (custom_plan (Std.Array.Buf.freeze base) program switches needle named dirs has_dirs))
             (do
-              (let program (tool s))
-              (if (!= program "where") (set separator 0))
+              (let program (tool s (command_flag switches 3)))
+              (if (Std.Bool.not (line_output program)) (set separator 0))
               (let plan (file_args program switches needle dirs))
               (Std.String.split (Std.Array.at (Std.String.split plan (~on ";")) 1) (~on ",")))))
         (LuaApi.pop s 1)

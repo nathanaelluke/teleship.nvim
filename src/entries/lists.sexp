@@ -3,6 +3,11 @@
 (add
   (fn el_require ((l Std.Foreign.C.VoidPtr) (name String)) (returns Int)
     (do (em_get l -10002 "require") (LuaApi.push l name) (em_call l 1 1) (em_top l)))
+  ; Neovim is about to build this many rows, and an entry follows for each.
+  (fn el_expect ((l Std.Foreign.C.VoidPtr)) (returns Unit)
+    (do
+      (if (== (em_kind l -1) 5) (LuaApi.delay_gc l (em_number_field l (em_top l) "size" 0) 1400))
+      (em_set l -2)))
   (fn el_quickfix ((l Std.Foreign.C.VoidPtr) (opts Int)) (returns Int)
     (do
       (em_vim l "fn" "getqflist")
@@ -12,6 +17,11 @@
           (let number (em_field l opts "nr"))
           (if (== (em_kind l number) 0) (em_number l query "nr" 0) (em_copy l query "nr" number))
           (em_set l query)))
+      (em_boolean l query "size" true)
+      (em_dup l (- query 1))
+      (em_dup l query)
+      (em_call l 1 1)
+      (el_expect l)
       (em_boolean l query "items" true)
       (em_call l 1 1)
       (let list (em_top l))
@@ -21,17 +31,34 @@
   (fn el_local ((l Std.Foreign.C.VoidPtr)) (returns Int)
     (do
       (em_vim l "fn" "getloclist")
+      (em_dup l (em_top l))
+      (LuaApi.Raw.lua_pushinteger l 0)
+      (em_boolean l (em_table l 0 1) "size" true)
+      (em_call l 2 1)
+      (el_expect l)
       (LuaApi.Raw.lua_pushinteger l 0)
       (em_call l 1 1)
       (let rows (em_top l))
       (let cache (em_table l 0 8))
+      (LuaApi.push l "bufnr")
+      (LuaApi.push l "filename")
+      (let mark (em_top l))
       (let (mut i) 1)
       (while (<= i (em_len l rows))
         (do
           (let row (em_geti l rows i))
-          (let info (ed_buffer l cache (em_number_field l row "bufnr" 0) false))
-          (em_move l row "filename" info "name")
-          (em_set l cache)
+          (em_dup l (- mark 1))
+          (em_lookup l row)
+          (let buf (if (== (em_kind l (em_top l)) 3) (em_int l (em_top l)) 0))
+          (em_dup l mark)
+          (if (!= (em_kind l (em_geti l cache buf)) 4)
+            (do
+              (em_set l -2)
+              (em_pushhex l (em_bufname l buf))
+              (em_dup l (em_top l))
+              (em_puti l cache buf)))
+          (LuaApi.rawset l (em_c row))
+          (em_set l mark)
           (set i (+ i 1))))
       (em_set l rows)
       rows))
@@ -81,20 +108,42 @@
       (let make (el_require l "telescope.make_entry"))
       (let mapper (el_maker l opts make kind))
       (el_map_rows l opts rows make mapper)))
+  ; Pushes a stock quickfix maker's loader, options and data and returns the
+  ; first slot, or 0 for any other maker.
+  (fn el_stock_quickfix ((l Std.Foreign.C.VoidPtr) (mapper Int)) (returns Int)
+    (do
+      (let stock (Std.Foreign.C.VoidPtr.to_bits (LuaApi.callback l "luaopen_telescope_make_entry")))
+      (if (|| (== stock 0x0)
+              (!= stock (Std.Foreign.C.VoidPtr.to_bits (LuaApi.Raw.lua_tocfunction l (em_c mapper)))))
+        0
+        (do
+          (let _ (LuaApi.Raw.lua_getupvalue l (em_c mapper) (em_c 1)))
+          (let op (if (== (em_kind l -1) 3) (em_int l -1) 0))
+          (em_set l -2)
+          (if (!= op 19) 0
+            (do
+              (let first (+ (em_top l) 1))
+              (for (n [2 3 4]) (do (let _ (LuaApi.Raw.lua_getupvalue l (em_c mapper) (em_c n))) ()))
+              first))))))
   (fn el_map_rows ((l Std.Foreign.C.VoidPtr) (opts Int) (rows Int) (make Int) (mapper Int)) (returns Int)
     (do
+      (let stock (el_stock_quickfix l mapper))
+      (let keys (if (> stock 0) (em_quickfix_keys l (+ stock 2)) 0))
+      (let hidden (if (> stock 0) (em_flag l (+ stock 2) "hidden" false) false))
       (let entries (em_table l (em_len l rows) 0))
       (let (mut i) 1)
       (let (mut next) 1)
       (while (<= i (em_len l rows))
         (do
           (let record (em_geti l rows i))
+          (if (> stock 0)
+            (do (let _ (em_quickfix_make l record (+ stock 1) (+ stock 2) stock keys hidden)) ())
           (if (em_truth l mapper)
             (do
               (em_dup l mapper)
               (em_dup l record)
               (em_call l 1 1))
-            (el_default_history l opts make record))
+            (el_default_history l opts make record)))
           (if (em_truth l -1) (do (em_puti l entries next) (set next (+ next 1))))
           (em_set l entries)
           (set i (+ i 1))))

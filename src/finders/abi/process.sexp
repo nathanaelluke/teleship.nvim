@@ -12,27 +12,19 @@
 
     ; Push the function that continues a chained drain. vim.schedule keeps
     ; throughput, but Neovim runs newly scheduled events in the same pass, so
-    ; a long chain would starve typed keys. After about 16 ms of chaining,
+    ; a long chain would starve typed keys. After about 5 ms of chaining,
     ; continue through a 0 ms timer instead, which returns to input first.
-    ; The first pass stops after about 4 ms, so the first rows show up early.
+    ; The first pass goes straight to the timer, so the first rows show up early.
     ; Returns true when the caller must also push the 0 delay.
     (fn finder_continuation ((l Std.Foreign.C.VoidPtr) (s Int)) (returns Bool)
       (errors :finder_callback)
       (do
-        (finder_vim l "uv")
-        (LuaApi.get_field l -1 "hrtime")
-        (erase l -2)
-        (finder_call l 0 1)
-        (let now (Std.Int.floor_divide (at_int l -1) 1000000))
-        (LuaApi.pop l 1)
+        (let now (Std.Int.floor_divide (finder_clock l) 1000))
         (let start (int_field l s "_slice_start"))
-        (if (|| (<= start 0) (< (- now start) 16))
+        (if (< (- now start) 5000)
+          (do (finder_vim l "schedule") false)
           (do
-            (if (<= start 0) (set_number l s "_slice_start" (if (== start 0) (- now 12) now)))
-            (finder_vim l "schedule")
-            false)
-          (do
-            (set_number l s "_slice_start" -1)
+            (set_number l s "_slice_start" now)
             (finder_vim l "defer_fn")
             true))))
 
@@ -206,9 +198,8 @@
             (!= (Std.Foreign.C.VoidPtr.to_bits stock) 0x0)
             (== (Std.Foreign.C.VoidPtr.to_bits (LuaApi.Raw.lua_tocfunction l (LuaApi.c slot)))
                 (Std.Foreign.C.VoidPtr.to_bits stock)))))
-    ; Batch only a stock entry maker (no Lua runs between entries) feeding
-    ; the picker's own process_result. Pushes the closure and a rows table,
-    ; and for the grep wrapper its cwd and inner maker.
+    ; Batch for the picker's own process_result. Pushes the closure and a rows
+    ; table, and for the grep wrapper its cwd and inner maker.
     (fn finder_collector ((l Std.Foreign.C.VoidPtr) (f Int) (s Int)) (returns Collect)
       (if (|| (== f 0) (bool_field l f "_legacy")) (collect_none)
         (do
@@ -217,7 +208,6 @@
           (LuaApi.Raw.lua_pushnil l)
           (LuaApi.get_field l f "entry_maker")
           (let maker (LuaApi.top l))
-          (let stock (finder_native_maker l maker "luaopen_telescope_make_entry"))
           ; The grep wrapper: cwd, inner maker, stock flag, line_only, json.
           (let wrapper (finder_native_maker l maker "ship_cb_native_public_grep_entry"))
           (for (n [1 2 3 4 5])
@@ -230,7 +220,7 @@
           (let direct (&& wrapped (at_bool l (+ maker 5))))
           (let line_only (at_bool l (+ maker 4)))
           (LuaApi.get_field l s "result")
-          (if (&& (|| stock wrapped) (finder_batch_closure l (LuaApi.top l)))
+          (if (finder_batch_closure l (LuaApi.top l))
             (do
               (LuaApi.Raw.lua_replace l (LuaApi.c (+ base 1)))
               (LuaApi.table l 1000 0)
@@ -380,7 +370,15 @@
         (for (line rows)
           (do
             (if (Std.Bool.not (finder_stream_live l f s)) (break))
-            (finder_flush_part l f s line c)))
+            (match (finder_flush_part l f s line c)
+              (_ ())
+              ; The entries made before a failing one still count.
+              ((error :finder_callback)
+                (do
+                  (let why (LuaApi.top l))
+                  (finder_collect_flush l f s c)
+                  (set_top l why)
+                  (error :finder_callback))))))
         (if (&& eof (finder_stream_live l f s) (> (int_field l s "pending") 0))
           (finder_flush_part l f s (Std.Bytes.empty) c))
         (finder_collect_flush l f s c)

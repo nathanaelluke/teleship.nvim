@@ -29,3 +29,23 @@ vim.wait(100,function()return false end,10)
 assert(vim.v.errmsg=="",vim.v.errmsg)
 vim.fn.delete(root,"rf")
 print("PASS: pure Ship picker asynchronously previews active files and cancels pending previews on close")
+
+-- A large file is split a piece at a time. Lines that cross or outgrow a
+-- piece, CRLF endings and a missing final newline must survive that.
+local big=vim.fn.tempname()
+local expected={}
+for i=1,30000 do expected[i]=("line %d %s"):format(i,("x"):rep(i%50)) end
+expected[9000]=("y"):rep(700000)
+expected[20000]=""
+expected[30001]="no newline"
+local file=assert(io.open(big,"wb"))
+for i,line in ipairs(expected) do file:write(line,i==#expected and "" or i%3==0 and "\r\n" or "\n") end
+file:close()
+local buf=a.nvim_create_buf(false,true)
+local shown=false
+require("telescope.previewers").buffer_previewer_maker(big,buf,{bufname="",callback=function() shown=true end,
+  preview={timeout=false,filesize_limit=false}})
+assert(vim.wait(20000,function() return shown end,5),"large preview never finished")
+assert(vim.deep_equal(a.nvim_buf_get_lines(buf,0,-1,false),expected),"large preview differs from the file")
+vim.fn.delete(big)
+print("PASS: large previews keep long lines, CRLF endings and an unterminated last line")

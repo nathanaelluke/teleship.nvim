@@ -25,16 +25,17 @@
         (LuaApi.Raw.lua_settop l (LuaApi.c base))
         sep))
 
-    (fn push_positions ((l Std.Foreign.C.VoidPtr) (positions String)) (returns Unit)
+    ; Positions arrive last one first.
+    (fn push_positions ((l Std.Foreign.C.VoidPtr) (reversed (Std.Array.Buf Int))) (returns Unit)
       (do
-        (let items (if (== positions "") (Std.Array.empty) (Std.String.split positions (~on ","))))
-        (LuaApi.table l (Std.Array.len items) 0)
-        (let (mut i) 0)
-        (for (s items)
+        (let count (Std.Array.Buf.len reversed))
+        (LuaApi.table l count 0)
+        (let (mut i) 1)
+        (while (<= i count)
           (do
-            (set i (+ i 1))
-            (LuaApi.Raw.lua_pushinteger l (Std.Option.with_default (Std.String.to_int s) (~default 0)))
-            (LuaApi.rawseti l (LuaApi.c -2) (LuaApi.c i))))))
+            (LuaApi.Raw.lua_pushinteger l (Std.Array.Buf.at reversed (- count i)))
+            (LuaApi.rawseti l (LuaApi.c -2) (LuaApi.c i))
+            (set i (+ i 1))))))
 
     (fn apply ((l Std.Foreign.C.VoidPtr) (op Int) (sep Int)) (returns Int)
       (do
@@ -50,18 +51,21 @@
               (let need_score (!= op 2))
               (let need_trace (!= op 1))
               (let (mut score) Std.Float.negative_infinity)
-              (let (mut positions) "")
+              (let (mut positions) (Std.Array.Buf.new))
               ; Pinned fzy treats any equal-length, nonempty input as exact
               ; unless the caller prefiltered with has_match.
               (if (Std.Bool.not (fzy_unscored n m))
                 (if (== n m)
                   (do
                     (set score Std.Float.infinity)
-                    (if need_trace (set positions (fzy_consecutive n))))
+                    (if need_trace
+                      (do
+                        (let (mut i) n)
+                        (while (> i 0) (do (Std.Array.Buf.push positions i) (set i (- i 1)))))))
                   (if (fzy_has_match a b n m)
                     (do
                       (let trace (Std.Bytes.Buf.new (~capacity (if need_trace (* n m) 0))))
-                      (set score (fzy_compute a b sep n m need_trace trace))
+                      (set score (fzy_compute a b sep n m need_trace trace (Std.Array.Buf.new (~capacity (* 2 m)))))
                       (if need_trace (set positions (fzy_traceback trace n m)))))))
               (if need_score (LuaApi.Raw.lua_pushnumber l score))
               (if need_trace (push_positions l positions))

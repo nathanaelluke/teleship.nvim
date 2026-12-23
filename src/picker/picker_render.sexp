@@ -190,24 +190,20 @@
             (push_value l entry) (push_value l -2) (key_set l cache)
             (A.Raw.lua_replace l (A.c manager))
             (set_top l manager)))))
-    (fn printable_length ((bytes Std.Bytes)) (returns Int)
-      (do
-        (let n (Std.Bytes.len bytes))
-        (let (mut i) 0)
-        (let (mut ascii) true)
-        (while (&& ascii (< i n))
-          (do
-            (let c (Std.Byte.to_int (Std.Bytes.at bytes i)))
-            (set ascii (&& (>= c 32) (< c 127)))
-            (set i (+ i 1))))
-        (if ascii n -1)))
+    ; Printable ASCII, or the end of the line. A range between two of these
+    ; needs no help from Neovim to find its character boundaries.
+    (fn plain_edge ((line Std.Bytes) (at Int)) (returns Bool)
+      (if (== at (Std.Bytes.len line)) true
+        (do
+          (let c (Std.Byte.to_int (Std.Bytes.at line at)))
+          (&& (>= c 32) (< c 127)))))
     ; The sorter returns byte offsets. Neovim resolves their endpoints
     ; using its screen text rules, including combining marks and ZWJ emoji.
     ; Stock inserts matches before replacing the selected row's prefix.
     ; Preserve the same gravity for spans that touched the replaced text.
     (fn sorter_emphasize ((l L) (buf Int) (ns Int) (row Int)
           (start Int) (end Int) (group String) (before Int) (after Int)
-          (replaced Bool) (plain Int)) (returns Unit) (errors :callback)
+          (replaced Bool) (line Std.Bytes)) (returns Unit) (errors :callback)
       (do
         (let shift (- after before))
         (let first (if (&& replaced (< start before)) after (+ start shift)))
@@ -218,12 +214,13 @@
             (set_number l style "priority" 200)
             (string_set l style "hl_group" group)
             (S.invoke l 5 0))
-          (if (&& (>= first 0) (> (+ end shift) first) (< (+ end shift) plain))
+          (if (&& (>= first 0) (> (+ end shift) first) (<= (+ end shift) (Std.Bytes.len line))
+                  (plain_edge line first) (plain_edge line (+ end shift)))
             (emphasize l buf ns row first (+ end shift) group 200)
             (match (TelescopeHighlights.range l buf ns row first (+ end shift) group)
               (_ ())
               ((error (:preview msg)) (S.bad l msg)))))))
-    (fn draw_spans ((l L) (buf Int) (ns Int) (row Int) (offset Int) (record Int) (?matchspace Int (= 0)) (?replaced Bool (= false)) (?plain Int (= -1)))
+    (fn draw_spans ((l L) (buf Int) (ns Int) (row Int) (offset Int) (record Int) (?matchspace Int (= 0)) (?replaced Bool (= false)) (?line Std.Bytes (= (Std.String.to_bytes ""))))
         (returns Unit) (errors :callback)
       (for (mode [2 3])
         (do
@@ -231,6 +228,7 @@
           (let styles (A.top l))
           (if (check_table l styles)
             (do
+              (if (&& (== mode 3) (> (length l styles) 0)) (bump l "highlights" (length l styles)))
               (let (mut i) 0)
               (while (< i (length l styles))
                 (do
@@ -249,19 +247,18 @@
                     (do
                       (let match_ns (if (> matchspace 0) matchspace ns))
                       (let original (int_field l record "match_prefix"))
-                      (bump l "highlights" 1)
                       (if (check_table l style)
                         (do
                           (let start (field_number l style "start"))
                           (let end (if (has l style "finish") (field_number l style "finish") start))
                           (let group (field_string l style "highlight"))
                           (sorter_emphasize l buf match_ns row (- start 1) end
-                            (if (== group "") "TelescopeMatching" group) original offset replaced plain))
+                            (if (== group "") "TelescopeMatching" group) original offset replaced line))
                         (if (== (A.type_at l style) 3)
                           (do
                             (let pos (at_int l style))
                             (sorter_emphasize l buf match_ns row (- pos 1) pos "TelescopeMatching"
-                              original offset replaced plain))
+                              original offset replaced line))
                           (S.bad l "Invalid higlighter fn")))))
                   (set_top l styles)))))
           (A.pop l 1))))
@@ -310,7 +307,6 @@
                     (bool_set l rec "marked" marked)
                     (at l rec 1)
                     (A.concat l (A.c 2))
-                    (set_number l rec "printable_len" (printable_length (A.bytes l -1)))
                     (put l lines (+ y 1)) (A.pop l 1))
                   (do (A.push l "") (put l lines (+ y 1)))))
                 (set y (+ y 1))))
@@ -358,8 +354,11 @@
                         (picker_method l "highlighter" "hi_multiselect" [line (A.top l)])
                         (A.pop l 1)))
                     (A.pop l 1)))
+                (at l lines (+ row 1))
+                (let line (A.bytes l -1))
+                (A.pop l 1)
                 (draw_spans l buf ns row offset rec (~matchspace matchspace)
-                  (~replaced (|| marked (== sel row))) (~plain (int_field l rec "printable_len")))
+                  (~replaced (|| marked (== sel row))) (~line line))
                 (if (== sel row)
                   (do
                     (push_int l row) (let line (A.top l))
@@ -422,6 +421,36 @@
               (do (push_value l 1) (A.get_field l 1 "_selection_entry") (S.invoke l 2 0))
               (A.pop l 1))))
         (if (current l token) (picker_preview l))))
+    ; Build the cached rows that draw_results will need, for up to 3 ms. False
+    ; when there are more to do.
+    (fn warm_displays ((l L) (token Int)) (returns Bool) (errors :callback)
+      (do
+        (let before (A.top l))
+        (PV.field l "uv" "hrtime")
+        (S.invoke l 0 1)
+        (let began (at_int l -1))
+        (A.pop l 1)
+        (let manager (S.result l 1 "manager"))
+        (let height (int_field l 1 "max_results"))
+        (A.get_field l manager "iter") (push_value l manager) (S.invoke l 1 1)
+        (let next (A.top l))
+        (let (mut row) 0)
+        (let (mut late) false)
+        (while (&& (< row height) (Std.Bool.not late) (current l token))
+          (do
+            (push_value l next) (S.invoke l 0 1)
+            (if (check_table l -1)
+              (do
+                (display_cached l (A.top l))
+                (set row (+ row 1))
+                (if (== (Std.Int.remainder row 8) 0)
+                  (do
+                    (PV.field l "uv" "hrtime") (S.invoke l 0 1)
+                    (set late (> (- (at_int l -1) began) 3000000)))))
+              (set row height))
+            (set_top l next)))
+        (set_top l before)
+        (Std.Bool.not late)))
     (fn draw_results ((l L) (token Int) (?preserve Bool (= false)) (?resume_index Int (= 0))) (returns Unit) (errors :callback)
       (do
         (let before (A.top l))

@@ -70,7 +70,7 @@
         (let left (- (PreviewSource.int_option s ctx "size" 0) offset))
         (PV.field s "uv" "fs_read")
         (LuaApi.Raw.lua_pushinteger s fd)
-        (LuaApi.Raw.lua_pushinteger s (if (> left 1048576) 1048576 left))
+        (LuaApi.Raw.lua_pushinteger s (if (> left 16777216) 16777216 left))
         (LuaApi.Raw.lua_pushinteger s offset)
         (send s ctx "read" 3)))
     (fn close ((s Std.Foreign.C.VoidPtr) (ctx Int)) (returns Unit)
@@ -117,10 +117,12 @@
                 (do (issue_read s ctx) false)
                 (do
                   (close s ctx)
-                  (LuaApi.get_field s -10002 "table")
-                  (LuaApi.get_field s -1 "concat")
-                  (PV.duplicate s parts)
-                  (PV.call s 1 1)
+                  (if (== (PV.length s parts) 1) (PV.duplicate s 2)
+                    (do
+                      (LuaApi.get_field s -10002 "table")
+                      (LuaApi.get_field s -1 "concat")
+                      (PV.duplicate s parts)
+                      (PV.call s 1 1)))
                   (LuaApi.set_field s ctx "data")
                   (LuaApi.Raw.lua_pushnil s)
                   (LuaApi.set_field s ctx "parts")
@@ -128,8 +130,8 @@
                   (LuaApi.set_field s ctx "lines")
                   (split_step s ctx opts)))))
           (_ (error (:preview "unknown preview stage"))))))
-    ; Split in ~10 ms slices, resuming from a timer so finder output and
-    ; input keep flowing. Paused time is credited back to start_time so the
+    ; Split in ~5 ms slices 10 ms apart, so filling the list comes first and
+    ; input keeps flowing. Paused time is credited back to start_time so the
     ; preview timeout still counts only the work done.
     (fn split_step ((s Std.Foreign.C.VoidPtr) (ctx Int) (opts Int)) (returns Bool)
       (errors (:preview String))
@@ -138,18 +140,30 @@
         (if (>= paused 0)
           (PreviewSource.put_int s opts "start_time"
             (+ (PreviewSource.int_option s opts "start_time" paused) (- (PreviewFile.time s) paused))))
-        ; Copy only the unread tail; split_some then counts from zero.
-        (let at (PreviewSource.int_option s ctx "split_at" 0))
         (LuaApi.get_field s ctx "data")
-        (let bytes (LuaApi.bytes_from s -1 at))
-        (let source (if (== (LuaApi.type_at s -1) 4) (+ (LuaApi.address s -1) at) 0))
-        (PreviewSource.put_int s ctx "split_at" 0)
+        (let data (LuaApi.top s))
         (LuaApi.get_field s ctx "lines")
         (let lines (LuaApi.top s))
-        (let state (PreviewFile.split_some s ctx bytes lines opts 10000000 source))
-        (LuaApi.Raw.lua_remove s (LuaApi.c (- lines 1)))
-        (if (== state 2)
-          (PreviewSource.put_int s ctx "split_at" (+ at (PreviewSource.int_option s ctx "split_at" 0))))
+        (let size (PV.length s data))
+        (let deadline (+ (PreviewFile.time s) 5000000))
+        (let (mut at) (PreviewSource.int_option s ctx "split_at" 0))
+        (let (mut room) 262144)
+        (let (mut state) 3)
+        ; Copy a piece that fits the processor cache at a time; a line longer
+        ; than that doubles it.
+        (while (== state 3)
+          (do
+            (let source (if (== (LuaApi.type_at s data) 4) (+ (LuaApi.address s data) at) 0))
+            (PreviewSource.put_int s ctx "split_at" 0)
+            (set state (PreviewFile.split_some s ctx (LuaApi.bytes_from s data at room) lines opts
+              deadline source (>= (+ at room) size)))
+            (if (>= state 2)
+              (do
+                (let step (PreviewSource.int_option s ctx "split_at" 0))
+                (if (== step 0) (set room (* room 2)))
+                (set at (+ at step))
+                (PreviewSource.put_int s ctx "split_at" at)))))
+        (LuaApi.Raw.lua_remove s (LuaApi.c data))
         (if (== state 0)
           (do
             (LuaApi.Raw.lua_pushnil s)
@@ -168,7 +182,7 @@
                   (error (:preview "missing native preview callback")))
                 (PV.duplicate s ctx)
                 (LuaApi.Raw.lua_pushcclosure s address (LuaApi.c 1))
-                (LuaApi.Raw.lua_pushinteger s 0)
+                (LuaApi.Raw.lua_pushinteger s 10)
                 (PV.call s 2 1)
                 (LuaApi.pop s 1)
                 false))))))

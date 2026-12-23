@@ -265,22 +265,26 @@
         (NativePicker.set_top l 5)
         (score_at l 1 2 3 4 5 false (LuaApi.callback l "ship_cb_sorter"))))
 
-    (fn ranges ((l Std.Foreign.C.VoidPtr) (payload String)) (returns Int)
+    (fn ranges ((l Std.Foreign.C.VoidPtr) (spans (Std.Array.Buf Int))) (returns Int)
       (do
-        (LuaApi.table l 0 0)
+        (let count (/ (Std.Array.Buf.len spans) 2))
+        (LuaApi.table l count 0)
+        (let out (LuaApi.top l))
+        (LuaApi.push l "start")
+        (LuaApi.push l "finish")
         (let (mut i) 0)
-        (for (span (Std.String.split payload (~on ",")))
-          (match (Std.String.split span (~on ":"))
-            ([first last]
-              (do
-                (set i (+ i 1))
-                (LuaApi.table l 0 2)
-                (NativePicker.push_int l (Std.Option.with_default (Std.String.to_int first) (~default 0)))
-                (LuaApi.set_field l -2 "start")
-                (NativePicker.push_int l (Std.Option.with_default (Std.String.to_int last) (~default 0)))
-                (LuaApi.set_field l -2 "finish")
-                (NativePicker.put l -2 i)))
-            (_ ())))
+        (while (< i count)
+          (do
+            (LuaApi.table l 0 2)
+            (LuaSafe.copy l (+ out 1))
+            (NativePicker.push_int l (Std.Array.Buf.at spans (* 2 i)))
+            (LuaApi.rawset l (LuaApi.c -3))
+            (LuaSafe.copy l (+ out 2))
+            (NativePicker.push_int l (Std.Array.Buf.at spans (+ (* 2 i) 1)))
+            (LuaApi.rawset l (LuaApi.c -3))
+            (set i (+ i 1))
+            (LuaApi.rawseti l (LuaApi.c out) (LuaApi.c i))))
+        (NativePicker.set_top l out)
         1))
 
     (fn index_weight ((l Std.Foreign.C.VoidPtr) (index Int)) (returns Std.Float) (errors :callback)
@@ -325,12 +329,7 @@
               (set i (+ i 1)))
             (while (&& (> m i) (> n i) (== (Std.Bytes.at a (- m 1)) (Std.Bytes.at b (- n 1))))
               (do (set m (- m 1)) (set n (- n 1))))
-            (if (|| (== m i) (== n i))
-              (NativePicker.push_int l (if (== m i) (- n i) (- m i)))
-              (do
-                (let left (Std.Bytes.to_hex (Std.Bytes.Slice.drop (Std.Bytes.Slice.take a (~count m)) (~count i))))
-                (let right (Std.Bytes.to_hex (Std.Bytes.Slice.drop (Std.Bytes.Slice.take b (~count n)) (~count i))))
-                (NativePicker.push_int l (distance left right))))))
+            (NativePicker.push_int l (distance a b i (- m i) (- n i)))))
         1))
 
     (fn fuzzy ((l Std.Foreign.C.VoidPtr) (op Int)) (returns Int) (errors :callback)
@@ -354,10 +353,14 @@
               (do
                 (LuaSafe.get_field l 4 "ordinal")
                 (let display (LuaApi.bytes l -1))
-                (if (== (sorter_substrings "substr" (== gram 1) query display) "true")
+                (if (sorter_substrings false false (== gram 1) query display (Std.Array.Buf.new))
                   (do (LuaSafe.get_field l 4 "index") 1)
                   (give_score l -1.0)))))
-          (106 (ranges l (sorter_substrings "highlight" (== gram 1) query line)))
+          (106
+            (do
+              (let spans (Std.Array.Buf.new))
+              (let _ (sorter_substrings false true (== gram 1) query line spans))
+              (ranges l spans)))
           (_ (give_score l 1.0)))))
 
     (fn fzy_score ((l Std.Foreign.C.VoidPtr)) (returns Int) (errors :callback)
@@ -499,18 +502,19 @@
             (LuaSafe.invoke l 2 1)))
         (LuaApi.top l)))
 
-    (fn insert_tag ((l Std.Foreign.C.VoidPtr)) (returns Int) (errors :callback)
+    (fn insert_tag_at ((l Std.Foreign.C.VoidPtr) (tags Int) (entry Int) (key Int)) (returns Unit) (errors :callback)
       (do
-        (let value (field_at l 2 -10004))
+        (let before (LuaApi.top l))
+        (let value (field_at l entry key))
         (if (NativePicker.bad_key l value) (LuaSafe.bad l "invalid tag value"))
         ; An entry literally tagged "insert" must not replace the method.
-        (let existing (field_at l 1 value))
+        (let existing (field_at l tags value))
         (if (Std.Bool.not (NativePicker.at_bool l existing))
           (do
             (LuaSafe.copy l value)
             (LuaApi.boolean l true)
-            (NativePicker.key_set l 1)))
-        0))
+            (NativePicker.key_set l tags)))
+        (NativePicker.set_top l before)))
 
     (fn trim_query ((input Std.Bytes)) (returns Std.Bytes)
       (do
@@ -526,9 +530,11 @@
 
     ; Telescope accepts Lua patterns for delimiters. Call the VM's existing
     ; string primitives with a pattern as data; never evaluate user text.
-    (fn prefilter_query ((l Std.Foreign.C.VoidPtr)) (returns Int) (errors :callback)
+    ; Pushes the text after the delimiters and the rest of the prompt. False,
+    ; pushing nothing, for a prompt without them.
+    (fn prefilter_split ((l Std.Foreign.C.VoidPtr) (opts Int) (prompt Int)) (returns Bool) (errors :callback)
       (do
-        (let opts -10004)
+        (let before (LuaApi.top l))
         (let input (LuaSafe.result l opts "input"))
         (let delim (LuaSafe.result l input "delimiter"))
         (let delimiter (LuaApi.bytes l delim))
@@ -540,29 +546,38 @@
         (Std.Bytes.Buf.push pattern (Std.String.to_bytes "%s])"))
         (let strings (LuaSafe.result l -10002 "string"))
         (LuaApi.Raw.lua_pushlstring l (Std.Bytes.Buf.freeze pattern))
-        (method l strings "match" [2 (LuaApi.top l)] 1)
+        (method l strings "match" [prompt (LuaApi.top l)] 1)
         (if (Std.Bool.not (NativePicker.at_bool l -1))
-          (do (NativePicker.push_int l 0) (LuaSafe.copy l 2) 2)
+          (do (NativePicker.set_top l before) false)
           (do
             (let matched (LuaApi.top l))
             (let consumed (NativePicker.length l matched))
             (LuaApi.push l "")
             (method l strings "gsub" [matched delim (+ matched 1)] 1)
-            (let query (trim_query (LuaApi.bytes l -1)))
-            (let field (LuaSafe.result l opts "tag"))
-            (let tag (field_at l 3 field))
-            (let filter_fn (LuaSafe.result l opts "filter_function"))
-            (if (NativePicker.at_bool l filter_fn)
-              (do
-                (LuaApi.Raw.lua_pushlstring l query)
-                (call l filter_fn [1 (LuaApi.top l) tag 1] 1))
-              (do
-                (let accepted (sorter_substrings "prefilter" false query (LuaApi.bytes l tag)))
-                (NativePicker.push_int l (if (== accepted "true") 0 -1))))
+            (LuaApi.Raw.lua_pushlstring l (trim_query (LuaApi.bytes l -1)))
+            (LuaApi.Raw.lua_replace l (LuaApi.c (+ before 1)))
             (NativePicker.push_int l (+ consumed 1))
-            (method l strings "sub" [2 (LuaApi.top l)] 1)
-            (NativePicker.erase l -2)
-            2))))
+            (method l strings "sub" [prompt (LuaApi.top l)] 1)
+            (LuaApi.Raw.lua_replace l (LuaApi.c (+ before 2)))
+            (NativePicker.set_top l (+ before 2))
+            true))))
+
+    (fn prefilter_query ((l Std.Foreign.C.VoidPtr)) (returns Int) (errors :callback)
+      (if (Std.Bool.not (prefilter_split l -10004 2))
+        (do (NativePicker.push_int l 0) (LuaSafe.copy l 2) 2)
+        (do
+          (let rest (LuaApi.top l))
+          (let query (- rest 1))
+          (let field (LuaSafe.result l -10004 "tag"))
+          (let tag (field_at l 3 field))
+          (let filter_fn (LuaSafe.result l -10004 "filter_function"))
+          (if (NativePicker.at_bool l filter_fn)
+            (call l filter_fn [1 query tag 1] 1)
+            (NativePicker.push_int l
+              (if (sorter_substrings true false false (LuaApi.bytes l query) (LuaApi.bytes l tag)
+                    (Std.Array.Buf.new)) 0 -1)))
+          (LuaSafe.copy l rest)
+          2)))
 
     (fn prefilter ((l Std.Foreign.C.VoidPtr)) (returns Int) (errors :callback)
       (do
@@ -619,7 +634,7 @@
           (114 (fzy_native l))
           (109 (do (let positions (LuaSafe.result l -10004 "positions")) (tail l positions [2 3])))
           (110 (prefilter_query l))
-          (111 (insert_tag l))
+          (111 (do (insert_tag_at l 1 2 -10004) 0))
           (112 (do (LuaApi.boolean l false) 1))
           (113 (edit_distance l))
           (_ (NativePicker.failure l "unknown native sorter operation")))))

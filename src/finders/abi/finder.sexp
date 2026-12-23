@@ -127,6 +127,13 @@
         (if list (push_value l 1) (finder_get l 1 "results"))
         (let rows (LuaApi.top l))
         (if (Std.Bool.not (check_table l rows)) (finder_raise l "expected list of results"))
+        ; A picker given ready-made entries has a maker that returns its argument.
+        (LuaApi.get_field l finder "entry_maker")
+        (let maker (LuaApi.top l))
+        (let prepared (== 41 (NativeSort.stock_op l maker (LuaApi.callback l "luaopen_telescope_pickers"))))
+        (LuaApi.delay_gc l (length l rows) 600)
+        (LuaApi.push l "index")
+        (LuaApi.push l "__newindex")
         (LuaApi.table l (length l rows) 0)
         (let results (LuaApi.top l))
         (let (mut index) 1)
@@ -135,7 +142,25 @@
           (do
             (at l rows index)
             (if (== (LuaApi.type_at l -1) 0) (break))
-            (finder_make l finder (+ results 1) index)
+            (if (Std.Bool.not (&& prepared (check_table l -1)))
+              (do
+                (push_value l maker)
+                (LuaApi.Raw.lua_insert l (LuaApi.c -2))
+                (finder_call l 1 1)))
+            (if (at_bool l -1)
+              (do
+                (if (Std.Bool.not (check_table l -1)) (finder_raise l "entry_maker did not return a table"))
+                (let row (LuaApi.top l))
+                (let (mut plain) (== 0 (LuaApi.integer (LuaApi.Raw.lua_getmetatable l (LuaApi.c row)))))
+                (if (Std.Bool.not plain)
+                  (do
+                    (push_value l (+ maker 2))
+                    (key_get l -2)
+                    (set plain (<= (LuaApi.type_at l -1) 0))
+                    (LuaApi.pop l 2)))
+                (if plain
+                  (do (push_value l (+ maker 1)) (push_int l index) (key_set l row))
+                  (finder_index l row index))))
             (if (at_bool l -1)
               (do (set stored (+ stored 1)) (put l results stored)))
             (set_top l results)
@@ -236,7 +261,13 @@
         (if (Std.Bool.not (check_table l 5)) (finder_raise l "finder did not produce a list"))
         (let (mut index) 1)
         (let (mut stopped) false)
-        (while (&& (Std.Bool.not stopped) (== token (int_field l 1 "_turn")))
+        ; The picker's own process_result takes the whole list at once.
+        (let batched (if dynamic false (finder_batch_closure l 3)))
+        (if batched
+          (do
+            (push_value l 5) (push_int l 1) (push_int l 2147483647) (LuaApi.boolean l false)
+            (finder_call l 4 0)))
+        (while (&& (Std.Bool.not batched) (Std.Bool.not stopped) (== token (int_field l 1 "_turn")))
           (do
             (at l 5 index)
             (if (== (LuaApi.type_at l 6) 0) (break))
@@ -362,6 +393,14 @@
 ; invocation stays synchronous, and coroutine callers use a callback leaf.
 (in NativePicker
   (add
+    (fn finder_clock ((l Std.Foreign.C.VoidPtr)) (returns Int) (errors :finder_callback)
+      (do
+        (finder_vim l "uv")
+        (LuaApi.get_field l -1 "hrtime")
+        (finder_call l 0 1)
+        (let now (at_int l -1))
+        (LuaApi.pop l 2)
+        now))
     (fn finder_page ((l Std.Foreign.C.VoidPtr) (f Int) (s Int))
       (returns Bool) (errors :finder_callback)
       (do
@@ -372,23 +411,38 @@
         ; finder yields after it. Only the cached result set permits holes.
         (let cached (bool_field l s "count"))
         (let last (int_field l s "count"))
-        (let limit (+ index (if (&& cached (== index 1)) 999 1000)))
+        (let (mut limit) (+ index (if (&& cached (== index 1)) 999 1000)))
         (let (mut stopped) false)
+        (let first index)
+        (let (mut long) false)
         (LuaApi.get_field l s "rows")
         (let rows (LuaApi.top l))
         (LuaApi.get_field l s "result")
         (let result (LuaApi.top l))
         (if (finder_batch_closure l result)
-          ; The picker's own process_result takes the whole page at once.
+          ; The picker's own process_result takes a whole page at once, and
+          ; pages that finish quickly run back to back for up to 4 ms,
+          ; or 1.5 ms while the call that started the query still waits.
           (do
-            (push_value l rows)
-            (push_int l index)
-            (push_int l (if (&& cached (< last (- limit 1))) last (- limit 1)))
-            (LuaApi.boolean l cached)
-            (finder_call l 4 2)
-            (set index (at_int l -2))
-            (set stopped (at_bool l -1))
-            (set_top l result))
+            (let batch (LuaApi.top l))
+            (let began (finder_clock l))
+            (let budget (if (== s -10007) 4000000 1500000))
+            (while true
+              (do
+                (push_value l batch)
+                (push_value l rows)
+                (push_int l index)
+                (push_int l (if (&& cached (< last (- limit 1))) last (- limit 1)))
+                (LuaApi.boolean l cached)
+                (finder_call l 4 2)
+                (set index (at_int l -2))
+                (set stopped (at_bool l -1))
+                (set_top l batch)
+                (if (|| (!= index limit) stopped (&& cached (> index last))
+                        (!= token (int_field l f "_turn")) (> (- (finder_clock l) began) budget))
+                  (break))
+                (set limit (+ limit 1000))))
+            (set long (&& (> index first) (> (- (finder_clock l) began) 1000000))))
           (while (&& (< index limit) (== token (int_field l f "_turn")))
             (do
               (if (&& cached (> index last)) (break))
@@ -404,10 +458,14 @@
         (if (!= token (int_field l f "_turn")) false
           (if (&& (== index limit) (Std.Bool.not stopped) (|| (Std.Bool.not cached) (<= index last)))
             (do (set_number l s "next" index) true)
-            (do
-              (LuaApi.get_field l s "complete")
-              (finder_call l 0 0)
-              false)))))
+            (if (&& long (Std.Bool.not stopped))
+              ; Finishing draws the list. Return to the event loop first, so
+              ; that does not add to the time these pages took.
+              (do (set_number l s "next" index) (set_number l s "_slice_start" 0) true)
+              (do
+                (LuaApi.get_field l s "complete")
+                (finder_call l 0 0)
+                false))))))
     ; Pushes the batch form (picker op 89) of a picker's process_result
     ; closure (op 48), sharing its picker and query token. False, with the
     ; stack unchanged, for any other callback.
@@ -461,6 +519,9 @@
     (fn finder_begin_pages ((l Std.Foreign.C.VoidPtr) (yieldable Bool) (count Int))
       (returns Int) (errors :finder_callback)
       (do
+        ; The list is filled once; later queries keep the normal pace.
+        (if (Std.Bool.not (bool_field l 1 "_filled"))
+          (do (finder_set_flag l 1 "_filled" true) (LuaApi.delay_gc l (length l 5) 300)))
         (LuaApi.table l 0 7)
         (assign l 6 "rows" 5)
         (assign l 6 "result" 3)

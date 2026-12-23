@@ -19,13 +19,12 @@
 
   ; The ordinary matcher lowercases the display (unless smartcase is active
   ; and the prompt contains uppercase). Only prefilter lowercases both inputs.
-  (fn sorter_substrings ((operation String) (smartcase Bool)
-                         (prompt Std.Bytes) (display Std.Bytes)) (returns String)
+  ; Returns whether every word was found. To highlight, it instead carries on
+  ; past missing words and adds each match to `spans` as a start, finish pair.
+  (fn sorter_substrings ((prefilter Bool) (highlight Bool) (smartcase Bool)
+                         (prompt Std.Bytes) (display Std.Bytes) (spans (Std.Array.Buf Int))) (returns Bool)
     (do
-      (let prefilter (== operation "prefilter"))
-      (let highlight (== operation "highlight"))
       (let fold_display (|| prefilter (Std.Bool.not (&& smartcase (sorter_has_upper prompt)))))
-      (let out (Std.String.Buf.new))
       (let n (Std.Bytes.len prompt))
       (let (mut ok) true)
       (let (mut start) 0)
@@ -44,13 +43,10 @@
                 (set ok false)
                 (if highlight
                   (do
-                    (if (Std.Bool.not (Std.String.Buf.is_empty out))
-                      (Std.String.Buf.push_str out ","))
-                    (Std.String.Buf.push_int out position)
-                    (Std.String.Buf.push_str out ":")
-                    (Std.String.Buf.push_int out (- (+ position width) 1)))))))
+                    (Std.Array.Buf.push spans position)
+                    (Std.Array.Buf.push spans (- (+ position width) 1)))))))
           (set start (+ stop 1))))
-      (if highlight (Std.String.Buf.freeze out) (if ok "true" "false"))))
+      ok))
 
   ; min(pow(index, 0.25), 2) for nonnegative integral entry indices. All 16
   ; non-saturated factors fit in a table. sqrt(sqrt(x)) double-rounds for

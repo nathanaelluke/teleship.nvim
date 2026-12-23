@@ -124,6 +124,7 @@
         (let skip (NativeTelescope.truth s opts "skip_empty_lines" false))
         (LuaApi.table s count 0)
         (let rows (LuaApi.top s))
+        (LuaApi.delay_gc s count 900)
         ; Reuse interned field names across the entire snapshot.
         (LuaApi.push s "display") (let display_key (LuaApi.top s))
         (LuaApi.push s "filename") (let filename_key (LuaApi.top s))

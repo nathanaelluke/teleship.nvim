@@ -49,7 +49,7 @@ for src in rt_os_posix.c rt_fiber_ctx.S; do
     -fvisibility=hidden "$runtime_flag" -pthread -I "$vendor/runtime_common" \
     -I "$vendor/runtime_posix" -c "$vendor/runtime_posix/$src" -o "$tmp/$src.o"
 done
-set -- --target="$triple" -x ir -O1 -fPIC -c "$tmp/files-linked.ll" -o "$tmp/files.o"
+set -- --target="$triple" -x ir -O2 -fPIC -c "$tmp/files-linked.ll" -o "$tmp/files.o"
 if [ "$target" = aarch64-linux-gnu ]; then set -- -mno-outline-atomics "$@"; fi
 "$CLANG" "$@"
 set -- -O2 "$tmp/files.o" "$tmp/rt_os_posix.c.o" "$tmp/rt_fiber_ctx.S.o" -o "$so"

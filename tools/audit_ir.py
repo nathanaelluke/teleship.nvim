@@ -20,7 +20,7 @@ lua_tonumber lua_tointeger lua_toboolean lua_tocfunction lua_touserdata lua_push
 lua_pushboolean lua_pushinteger lua_pushnumber lua_pushvalue lua_pushlstring
 lua_pushstring lua_pushcclosure lua_pushlightuserdata lua_createtable lua_newuserdata lua_remove
 lua_insert lua_replace lua_rawequal lua_getmetatable lua_setmetatable lua_getupvalue
-lua_getstack lua_getinfo lua_isyieldable luaL_ref luaL_unref""".split())
+lua_gc lua_getstack lua_getinfo lua_isyieldable luaL_ref luaL_unref""".split())
 # link.py wraps these to keep the collector's frame list intact.
 WRAPPED = {"lua_pcall", "lua_error", "lua_yield"}
 GUARDED = {"lua_gettable", "lua_settable", "lua_rawget", "lua_rawset", "lua_rawgeti",

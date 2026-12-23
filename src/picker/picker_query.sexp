@@ -105,7 +105,17 @@
             (at l callbacks i) (push_value l 1)
             (if (Std.Bool.not (A.call l 1 0)) (A.pop l 1))))
         (A.pop l 1)))
+    (fn long_list ((l L)) (returns Bool)
+      (do
+        (A.get_field l 1 "stats")
+        (let long (&& (check_table l -1) (> (int_field l (A.top l) "processed") 1000)))
+        (A.pop l 1)
+        long))
     (fn finish_query ((l L) (token Int)) (returns Unit) (errors :callback)
+      ; A long list took several turns of the event loop already. Its rows get
+      ; turns of their own too, so that drawing them does not hold up typing.
+      (if (&& (active_query l token) (long_list l) (Std.Bool.not (warm_displays l token)))
+        (do (PV.vim l "defer_fn") (picker_closure l 49 token) (push_int l 0) (S.invoke l 2 0))
       (if (active_query l token)
         (do
           (bool_set l 1 "_complete" true)
@@ -115,7 +125,7 @@
               (let prompt (S.result l 1 "_query_text"))
               (picker_method l "sorter" "_finish" [prompt])
               (A.pop l 1)
-              (notify_complete l token))))))
+              (notify_complete l token)))))))
     (fn process_callback ((l L) (op Int)) (returns Int) (errors :callback)
       (do
         (picker_prepend l)

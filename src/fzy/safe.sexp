@@ -73,17 +73,17 @@
             (LuaApi.push l "telescope.ship_safe_index")
             (copy l -2)
             (LuaApi.rawset l (LuaApi.c -10000))))))
-    ; The stock gen_from_file __index (make_entry op 13, em_file_index) only
-    ; does raw reads unless opts.entry_index is set or the key is "path".
-    ; Resolve those raw cases here; any other case returns false with the
-    ; stack unchanged so the caller runs the real metamethod, protected.
-    (fn native_file_index ((l Std.Foreign.C.VoidPtr) (cur Int) (key String)) (returns Bool)
+    ; The stock __index of gen_from_file (make_entry op 13), gen_from_string
+    ; (op 4) and set_default_entry_mt (op 3) only does raw reads unless
+    ; opts.entry_index is set or, for files, the key is "path". Resolve those
+    ; raw cases here; any other case returns false with the stack unchanged so
+    ; the caller runs the real metamethod, protected.
+    (fn native_index ((l Std.Foreign.C.VoidPtr) (cur Int) (key String)) (returns Bool)
       (do
         (let base (LuaApi.top l))
         (let handler (LuaApi.Raw.lua_tocfunction l (LuaApi.c base)))
         (let stock (LuaApi.callback l "luaopen_telescope_make_entry"))
-        (if (|| (== key "path")
-                (== (Std.Foreign.C.VoidPtr.to_bits stock) 0x0)
+        (if (|| (== (Std.Foreign.C.VoidPtr.to_bits stock) 0x0)
                 (!= (Std.Foreign.C.VoidPtr.to_bits handler) (Std.Foreign.C.VoidPtr.to_bits stock)))
           false
           (do
@@ -108,8 +108,28 @@
                         true))))))
             (let _ (LuaApi.Raw.lua_getupvalue l (LuaApi.c base) (LuaApi.c 4)))
             (let ctx (LuaApi.top l))
-            (if (|| (!= op 13) (Std.Bool.not plain_opts) (!= (LuaApi.type_at l ctx) 5))
+            (if (|| (Std.Bool.not plain_opts) (|| (< op 3) (&& (> op 4) (!= op 13))))
               (do (LuaApi.Raw.lua_settop l (LuaApi.c base)) false)
+            (if (== op 4)
+              (do
+                (if (|| (== key "ordinal") (== key "value") (== key "display"))
+                  (LuaApi.rawgeti l (LuaApi.c cur) (LuaApi.c 1))
+                  (LuaApi.Raw.lua_pushnil l))
+                true)
+            (if (|| (!= (LuaApi.type_at l ctx) 5)
+                    (if (== op 13) (== key "path") (LuaApi.has_metatable l (LuaApi.c ctx))))
+              (do (LuaApi.Raw.lua_settop l (LuaApi.c base)) false)
+            (if (== op 3)
+              (do
+                (LuaApi.push l key)
+                (LuaApi.rawget l (LuaApi.c ctx))
+                ; Kept on the entry, so the next read finds it there.
+                (if (!= (LuaApi.integer (LuaApi.Raw.lua_toboolean l (LuaApi.c -1))) 0)
+                  (do
+                    (LuaApi.push l key)
+                    (copy l -2)
+                    (LuaApi.rawset l (LuaApi.c cur))))
+                true)
               (do
                 (LuaApi.push l "mt")
                 (LuaApi.rawget l (LuaApi.c ctx))
@@ -125,7 +145,7 @@
                         (if (|| (== key "ordinal") (== key "value") (== key "filename"))
                           (LuaApi.rawgeti l (LuaApi.c cur) (LuaApi.c 1))
                           (LuaApi.Raw.lua_pushnil l))))
-                    true))))))))
+                    true)))))))))))
     ; Plain-table __index chains are walked with raw reads, exactly as the
     ; VM would. Only a function (or other non-table) __index runs, protected.
     (fn get_field ((l Std.Foreign.C.VoidPtr) (index Int) (key String)) (returns Unit) (errors :callback)
@@ -164,7 +184,7 @@
                                 (LuaApi.pop l 1)
                                 (set cur (LuaApi.top l))
                                 (set depth (+ depth 1)))))
-                          (if (&& (== kind 6) (native_file_index l cur key)) (set done true)
+                          (if (&& (== kind 6) (native_index l cur key)) (set done true)
                           (do
                             (LuaApi.pop l 1)
                             (push_safe_index l)

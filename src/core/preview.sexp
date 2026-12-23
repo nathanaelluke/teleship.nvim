@@ -335,28 +335,23 @@
                   (if (< i n) (Std.String.Buf.push_str out (git_span row (+ i 1) n name)))))
               (do
                 (while (&& (< i n) (Std.Bool.not (hexdigit (bytes_at data i)))) (set i (+ i 1)))
+                ; The date in brackets stays plain: Telescope passes vim.hl.range
+                ; a wrong end position there, and ignores the error.
                 (let at i)
                 (while (&& (< i n) (hexdigit (bytes_at data i))) (set i (+ i 1)))
                 (if (< i n) (Std.String.Buf.push_str out (git_span row at i "TelescopeResultsIdentifier")))
                 (let (mut branch) -1)
-                (let (mut date) -1)
                 (while (< (+ i 1) n)
                   (do
                     (let a (bytes_at data i))
                     (let b (bytes_at data (+ i 1)))
-                    (if (&& (== a 32) (== b 40))
-                      (do
-                        (if (&& (> i 0) (== (bytes_at data (- i 1)) 45))
-                          (set branch (+ i 1)))
-                        (if (&& (< (+ i 2) n) (numeric (bytes_at data (+ i 2))))
-                          (set date (+ i 1)))))
+                    (if (&& (== a 32) (== b 40) (== branch -1) (> i 0) (== (bytes_at data (- i 1)) 45))
+                      (set branch (+ i 1)))
                     (if (&& (>= branch 0) (&& (== a 41) (== b 32)))
                       (do
                         (Std.String.Buf.push_str out (git_span row branch (+ i 1) "TelescopeResultsConstant"))
-                        (set branch -1)))
-                    (set i (+ i 1))))
-                (if (>= date 0)
-                  (Std.String.Buf.push_str out (git_span row date n "TelescopeResultsSpecialComment")))))
+                        (set branch -2)))
+                    (set i (+ i 1))))))
             (set index (+ index 1))))
         (Std.String.Buf.freeze out)))
 
@@ -480,32 +475,6 @@
 
     ; Only filenames present in the editor's doc index are ever opened. A
     ; tags file is data: do not accept an Ex command as a preview action.
-    (fn help_rows ((chunk String)) (returns String)
-      (do
-        (let lines (Std.String.split chunk (~on "\n")))
-        (let out (Std.String.Buf.new))
-        (let (mut i) 0)
-        (while (< i (Std.Array.len lines))
-          (do
-            (let line (Std.String.trim_suffix (Std.Array.at lines i) (~suffix "\r")))
-            (match (Std.String.split line (~on "\t"))
-              ([name file cmd]
-                (do
-                  (let metadata (Std.String.starts_with name (~prefix "!_TAG_")))
-                  (let self (&& (== name "help-tags") (== file "tags")))
-                  (let usable (&& (!= name "") (&& (!= file "") (!= cmd ""))))
-                  (if (&& usable (Std.Bool.not (|| metadata self)))
-                    (do
-                      (Std.String.Buf.push_str out (hex name))
-                      (Std.String.Buf.push_str out ":")
-                      (Std.String.Buf.push_str out (hex file))
-                      (Std.String.Buf.push_str out ":")
-                      (Std.String.Buf.push_str out (hex cmd))
-                      (Std.String.Buf.push_str out ",")))))
-              (_ (do)))
-            (set i (+ i 1))))
-        (Std.String.Buf.freeze out)))
-
     ; Standalone browsing is read-only. Disable colors and optional index
     ; locking; diff drivers and textconv apply as in Telescope. The ordinary
     ; constructor's argv stays compatible for clients intercepting job_maker.
@@ -735,7 +704,6 @@
               (str (+ 1 (- step (* 4 (Std.Int.floor_divide step 4))))))
             "1"))
         ((tuple "help_langs" [langs fallback]) (help_langs (text langs) (flag fallback)))
-        ((tuple "help_rows" [chunk]) (help_rows (text chunk)))
         ((tuple "listing" [data user_width group_width windows short])
           (listing data (integer user_width) (integer group_width) (flag windows) (flag short)))
         ((tuple "profile" [kind index live path])

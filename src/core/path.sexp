@@ -93,6 +93,9 @@
         (let out (Std.Bytes.Buf.new))
         (let slash (sep win))
         (let (mut i) 0)
+        ; Nothing to collapse in most paths.
+        (let ready (&& (Std.Bool.not win) (Std.Bool.not (Std.Bytes.contains s (~needle "//")))))
+        (if ready (set i n))
         (while (< i n)
           (do
             (let b (entry_chr s i))
@@ -102,7 +105,7 @@
               (if expand
                 (while (== (entry_chr s i) b) (set i (+ i 1)))
                 (if (== (entry_chr s i) b) (set i (+ i 1)))))))
-        (let data (Std.Bytes.Buf.take out))
+        (let data (if ready s (Std.Bytes.Buf.take out)))
         (let size (Std.Bytes.len data))
         (let root
           (if win

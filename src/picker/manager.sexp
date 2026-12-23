@@ -106,6 +106,29 @@
         (let prefer (at_bool l -1))
         (LuaApi.pop l 1)
         prefer))
+    ; Whether picker.tiebreak is the default, which prefers the shorter ordinal.
+    (fn m_stock_tie ((l Std.Foreign.C.VoidPtr) (picker Int)) (returns Bool) (errors :callback)
+      (do
+        (let pure (LuaSafe.get_field_pure l picker "tiebreak"))
+        (let op (NativeSort.stock_op l (LuaApi.top l) (LuaApi.callback l "luaopen_telescope_pickers")))
+        (LuaApi.pop l 1)
+        (&& pure (== op 42))))
+    ; The length of an ordinal that is a string and needs no Lua code to read,
+    ; or -1.
+    (fn m_ordinal_size ((l Std.Foreign.C.VoidPtr) (entry Int)) (returns Int) (errors :callback)
+      (do
+        (let pure (LuaSafe.get_field_pure l entry "ordinal"))
+        (let size (if (&& pure (== (LuaApi.type_at l -1) 4)) (length l -1) -1))
+        (LuaApi.pop l 1)
+        size))
+    ; node[key] for a list node, with the key name also at stack slot `slot`.
+    (fn batch_link ((l Std.Foreign.C.VoidPtr) (node Int) (slot Int) (key String)) (returns Unit)
+      (do
+        (LuaApi.known_get l node slot)
+        (if (== (LuaApi.type_at l -1) 0)
+          (do (LuaApi.pop l 1) (LuaApi.get_field l node key)))))
+    (fn m_looped ((l Std.Foreign.C.VoidPtr) (info Int) (steps Int)) (returns Unit)
+      (if (> steps 0) (set_number l info "looped" (+ steps (int_field l info "looped")))))
     ; EntryManager:add_entry(picker, score, entry, prompt) with absolute
     ; slots, so the picker can call the stock method without a VM round trip.
     (fn m_add_at ((l Std.Foreign.C.VoidPtr) (manager Int) (picker Int) (score_slot Int)
@@ -135,18 +158,58 @@
             (do
               (let (mut inserted) false)
               (let (mut i) 0)
-              (LuaApi.get_field l list "head")
+              ; Steps not yet added to info.looped, which callbacks can read.
+              (let (mut steps) 0)
+              ; Whether the default tiebreak is in use, once a tie turns up.
+              (let (mut tie) Std.Option.None)
+              (let (mut size_of_entry) -1)
+              (LuaApi.push l "item")
+              (LuaApi.push l "next")
+              ; Scores never decrease along a list that has not overflowed, so one
+              ; look at its tail can replace the walk. Every entry scores 1 while
+              ; the prompt is empty, and a tie at 1 keeps the order.
+              (LuaApi.get_field l list "tail")
+              (let last
+                (if (&& (< size capacity) (check_table l -1))
+                  (do
+                    (batch_link l (LuaApi.top l) (- (LuaApi.top l) 2) "item")
+                    (let tail (m_score l (LuaApi.top l)))
+                    (LuaApi.pop l 1)
+                    (|| (> score tail) (&& (>= score 1.0) (Std.Float.numeric_equal score tail))))
+                  false))
+              (LuaApi.pop l 1)
+              (if last (do (set steps size) (LuaApi.Raw.lua_pushnil l)) (LuaApi.get_field l list "head"))
               (let node (LuaApi.top l))
               (while (&& (check_table l node) (Std.Bool.not inserted))
                 (do
                   (set i (+ i 1))
-                  (set_number l info "looped" (+ 1 (int_field l info "looped")))
-                  (LuaApi.get_field l node "item")
+                  (set steps (+ steps 1))
+                  (batch_link l node (- node 2) "item")
                   (let old (LuaApi.top l))
                   (let prior (m_score l old))
-                  (if (|| (> prior score)
-                        (&& (&& (< score 1.0) (Std.Float.numeric_equal score prior))
-                          (m_tiebreak l picker entry prompt old)))
+                  (let better
+                    (if (> prior score) true
+                      (if (Std.Bool.not (&& (< score 1.0) (Std.Float.numeric_equal score prior))) false
+                        (do
+                          (if (== tie Std.Option.None)
+                            (do
+                              (let stock (m_stock_tie l picker))
+                              (set tie (Std.Option.Some stock))
+                              (if stock (set size_of_entry (m_ordinal_size l entry)))))
+                          (let other
+                            (if (< size_of_entry 0) -1
+                              (do
+                                (at l old 1)
+                                (let size (m_ordinal_size l (LuaApi.top l)))
+                                (LuaApi.pop l 1)
+                                size)))
+                          (if (>= other 0) (< size_of_entry other)
+                            (do
+                              (m_looped l info steps)
+                              (set steps 0)
+                              (m_tiebreak l picker entry prompt old)))))))
+                  (if (|| better (>= i capacity)) (do (m_looped l info steps) (set steps 0)))
+                  (if better
                     (do
                       (m_insert l manager picker list 4 i node incoming)
                       (set inserted true))
@@ -156,8 +219,9 @@
                         (m_append l manager picker list incoming false)
                         (set inserted true))))
                   (LuaApi.pop l 1)
-                  (LuaApi.get_field l node "next")
-                  (erase l node)))
+                  (batch_link l node (- node 1) "next")
+                  (LuaApi.Raw.lua_replace l (LuaApi.c node))))
+              (m_looped l info steps)
               (if (Std.Bool.not inserted)
                 (do
                   (if (>= (int_field l list "size") capacity) (m_limit l manager score))

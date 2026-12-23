@@ -61,16 +61,17 @@
         (LuaApi.table s 0 0)
         (let lines (LuaApi.top s))
         (LuaApi.table s 0 2)
-        (let state (split_some s (LuaApi.top s) bytes lines opts -1 0))
+        (let state (split_some s (LuaApi.top s) bytes lines opts -1 0 true))
         (LuaApi.pop s 1)
         (if (!= state 0) (LuaApi.pop s 1))
         (== state 0)))
-    ; Appends lines to the table at `lines`, resuming from ctx.split_at. With a
-    ; nonnegative budget (ns) it stops early and returns 2 so a huge file does
-    ; not hold up the event loop; 1 means the preview timeout passed.
+    ; Appends lines to the table at `lines`, resuming from ctx.split_at. Past a
+    ; nonnegative deadline (ns) it stops early and returns 2 so a huge file does
+    ; not hold up the event loop; 1 means the preview timeout passed and 3 that
+    ; `bytes` ran out before the last one of the file.
     ; `source` is the address of the same bytes in a Lua string, or 0. Lines
     ; are then made from it directly instead of through a copy each.
-    (fn split_some ((s Std.Foreign.C.VoidPtr) (ctx Int) (bytes Std.Bytes) (lines Int) (opts Int) (budget Int) (source Int))
+    (fn split_some ((s Std.Foreign.C.VoidPtr) (ctx Int) (bytes Std.Bytes) (lines Int) (opts Int) (deadline Int) (source Int) (last Bool))
       (returns Int)
       (do
         (let preview (push_options s opts))
@@ -85,7 +86,6 @@
         (let (mut n) (PreviewSource.int_option s ctx "split_n" 0))
         (let (mut checked) first)
         (let (mut state) 0)
-        (let began (if (>= budget 0) (time s) 0))
         ; Jump between newlines; the clock is read every 16 KiB.
         (while (&& (== state 0) (< first count))
           (do
@@ -102,8 +102,9 @@
               (do
                 (set checked first)
                 (if (expired s start timeout) (set state 1)
-                  (if (&& (>= budget 0) (> (- (time s) began) budget)) (set state 2)))))))
-        (if (== state 2)
+                  (if (&& (>= deadline 0) (> (time s) deadline)) (set state 2)))))))
+        (if (&& (== state 0) (Std.Bool.not last)) (set state 3))
+        (if (>= state 2)
           (do
             (PreviewSource.put_int s ctx "split_at" first)
             (PreviewSource.put_int s ctx "split_n" n)))

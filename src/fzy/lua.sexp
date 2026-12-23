@@ -92,6 +92,8 @@
         (returns Unit) (effects) (errors) (foreign "lua_pushlightuserdata"))
       (fn lua_touserdata ((l Std.Foreign.C.VoidPtr) (index Std.Foreign.C.Int))
         (returns Std.Foreign.C.VoidPtr) (effects) (errors) (foreign "lua_touserdata"))
+      (fn lua_gc ((l Std.Foreign.C.VoidPtr) (what Std.Foreign.C.Int) (data Std.Foreign.C.Int))
+        (returns Std.Foreign.C.Int) (effects) (errors) (foreign "lua_gc"))
       (fn lua_getupvalue ((l Std.Foreign.C.VoidPtr) (index Std.Foreign.C.Int) (n Std.Foreign.C.Int))
         (returns Std.Foreign.C.VoidPtr) (effects) (errors) (foreign "lua_getupvalue"))
       (fn dlsym ((handle Std.Foreign.C.VoidPtr) (name Std.Foreign.CStr))
@@ -220,6 +222,22 @@
             (if (&& (== kind 3) (Std.Float.is_nan (Raw.lua_tonumber l (c -2))))
               (do (push l "table index is NaN") (raise l)))))
         (Raw.lua_rawset l index)))
+    ; Before adding `rows` rows of about `size` bytes to a list that keeps them
+    ; all: put off the next garbage collection until the heap has doubled and
+    ; the list fits as well, instead of scanning the half-built list again and
+    ; again. The user's own pause setting is put back, and a collector they
+    ; have stopped stays stopped. 1 is LUA_GCRESTART, 3 LUA_GCCOUNT (in KB),
+    ; 6 LUA_GCSETPAUSE and 9 LUA_GCISRUNNING.
+    (fn delay_gc ((l Std.Foreign.C.VoidPtr) (rows Int) (size Int)) (returns Unit)
+      (if (&& (>= rows 1000) (!= (integer (Raw.lua_gc l (c 9) (c 0))) 0))
+        (do
+          (let heap (+ 1 (integer (Raw.lua_gc l (c 3) (c 0)))))
+          (let list (Std.Int.floor_divide (* rows size) 1024))
+          (let pause (+ 200 (Std.Int.floor_divide (* 100 list) heap)))
+          (let before (Raw.lua_gc l (c 6) (c pause)))
+          (let _ (Raw.lua_gc l (c 1) (c -1)))
+          (let _ (Raw.lua_gc l (c 6) before))
+          ())))
     ; Unchecked raw access for the picker's batch loop, which has already
     ; verified the table. Only batch_* may call these (see tools/audit_ir.py).
     (fn known_get ((l Std.Foreign.C.VoidPtr) (table Int) (key Int)) (returns Unit)
@@ -289,11 +307,12 @@
     (fn push_span ((l Std.Foreign.C.VoidPtr) (start Int) (size Int)) (returns Unit)
       (Raw.lua_pushspan l (Std.Foreign.C.ConstVoidPtr.from_bits (Std.Bits.of_int start))
         (Std.Foreign.C.Size.from_int size)))
-    ; Copies the string at `index` from byte `offset` on.
-    (fn bytes_from ((l Std.Foreign.C.VoidPtr) (index Int) (offset Int)) (returns Std.Bytes)
+    ; Copies up to `limit` bytes of the string at `index` from `offset` on.
+    (fn bytes_from ((l Std.Foreign.C.VoidPtr) (index Int) (offset Int) (limit Int)) (returns Std.Bytes)
       (if (|| (!= (type_at l index) 4) (< offset 0)) (Std.String.to_bytes "")
         (do
-          (let size (- (Std.Foreign.C.Size.to_int (Raw.lua_objlen l (c index))) offset))
+          (let left (- (Std.Foreign.C.Size.to_int (Raw.lua_objlen l (c index))) offset))
+          (let size (if (< left limit) left limit))
           (if (<= size 0) (Std.String.to_bytes "")
             (do
               (let base (Raw.lua_tolstring l (c index) (null)))

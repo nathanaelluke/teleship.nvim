@@ -11,7 +11,7 @@
       (returns Int) (errors (:preview String))
       (do
         (PV.get s parent name)
-        (if (Std.Bool.not (PreviewSource.is_table s -1))
+        (if (Std.Bool.not (NativePicker.check_table s -1))
           (error (:preview (++ "expected table: " name))))
         (LuaApi.top s)))
     (fn text ((s Std.Foreign.C.VoidPtr) (parent Int) (name String))
@@ -98,7 +98,7 @@
             (if (== (text s obj "group_name") group)
               (do
                 (set count (+ count 1))
-                (if (PreviewUtils.same s row 2) (set current count))
+                (if (NativePicker.equal s row 2) (set current count))
                 (if (Std.Bool.not cached)
                   (do
                     (let event (PreviewSource.str_option s obj "event" ""))
@@ -169,19 +169,19 @@
         (PreviewSearch.execute s buf options)))
     (fn highlights_at ((s Std.Foreign.C.VoidPtr) (blocks Int) (buf Int) (ns Int) (row Int))
       (returns Unit)
-      (if (PreviewSource.is_table s blocks)
+      (if (NativePicker.check_table s blocks)
         (do
           (let base (LuaApi.top s))
           (let (mut i) 1)
           (while (<= i (PV.length s blocks))
             (do
               (PV.rawget s blocks i)
-              (if (PreviewSource.is_table s -1)
+              (if (NativePicker.check_table s -1)
                 (do
                   (let item (LuaApi.top s))
                   (PV.rawget s item 1)
                   (let pair (LuaApi.top s))
-                  (if (PreviewSource.is_table s pair)
+                  (if (NativePicker.check_table s pair)
                     (do
                       (PV.rawget s pair 1)
                       (PV.rawget s pair 2)
@@ -226,10 +226,10 @@
               (LuaApi.Raw.lua_pushinteger s index)
               (PV.call s 2 1)
               (let entry (LuaApi.top s))
-              (if (PreviewSource.is_table s entry)
+              (if (NativePicker.check_table s entry)
                 (do
                   (PV.get s entry "display")
-                  (if (PreviewSource.is_function s -1)
+                  (if (NativePicker.check_callback s -1)
                     (do (PV.duplicate s entry) (PV.call s 1 2))
                     (PV.get s entry "highlights"))
                   (let spans (LuaApi.top s))
@@ -246,7 +246,7 @@
                       (PV.put s -2 1)
                       (PV.call s 5 0)
                       (highlights_at s spans buf entry_ns row)
-                      (if (PreviewSource.is_table s multi)
+                      (if (NativePicker.check_table s multi)
                         (do
                           (PV.get s multi "is_selected")
                           (PV.duplicate s multi)
@@ -261,7 +261,7 @@
         (if (== (LuaApi.text s -10007) "pickers") (gallery s buf (PV.num s -10008))
           (do
             (PV.get s -10003 "preview_command")
-            (if (Std.Bool.not (PreviewSource.is_function s -1))
+            (if (Std.Bool.not (NativePicker.check_callback s -1))
               (error (:preview "entry must provide a preview_command function which will put the content into the buffer")))
             (PV.duplicate s -10003)
             (LuaApi.Raw.lua_pushinteger s buf)
@@ -298,7 +298,7 @@
                 (if (PreviewClass.has s opts "PAGER")
                   (do
                     (PV.optional s opts "PAGER")
-                    (if (PreviewSource.is_function s -1) (PV.call s 0 1)))
+                    (if (NativePicker.check_callback s -1) (PV.call s 0 1)))
                   (do
                     (let _ (GitHost.push_argv s (if col [pager flag] [pager])))
                     ()))

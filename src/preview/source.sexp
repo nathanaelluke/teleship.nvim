@@ -2,10 +2,8 @@
 ; File splitting, presentation limits and request lifecycle are pure Ship.
 (add
   (module PreviewSource
-    (fn is_table ((s Std.Foreign.C.VoidPtr) (idx Int)) (returns Bool) (== (LuaApi.type_at s idx) 5))
-    (fn is_function ((s Std.Foreign.C.VoidPtr) (idx Int)) (returns Bool) (== (LuaApi.type_at s idx) 6))
     (fn int_option ((s Std.Foreign.C.VoidPtr) (idx Int) (key String) (default Int)) (returns Int)
-      (if (is_table s idx)
+      (if (NativePicker.check_table s idx)
         (do
           (PV.optional s idx key)
           (let value (if (== (LuaApi.type_at s -1) 3) (PV.num s -1) default))
@@ -13,7 +11,7 @@
           value)
         default))
     (fn bool_option ((s Std.Foreign.C.VoidPtr) (idx Int) (key String) (default Bool)) (returns Bool)
-      (if (is_table s idx)
+      (if (NativePicker.check_table s idx)
         (do
           (PV.optional s idx key)
           (let value (if (== (LuaApi.type_at s -1) 1) (!= (PV.bool s -1) 0) default))
@@ -21,7 +19,7 @@
           value)
         default))
     (fn str_option ((s Std.Foreign.C.VoidPtr) (idx Int) (key String) (default String)) (returns String)
-      (if (is_table s idx)
+      (if (NativePicker.check_table s idx)
         (do
           (PV.optional s idx key)
           (let value (if (== (LuaApi.type_at s -1) 4) (LuaApi.text s -1) default))
@@ -74,7 +72,7 @@
       (do
         (PV.optional s opts "preview")
         (let value
-          (if (is_table s -1)
+          (if (NativePicker.check_table s -1)
             (do
               (LuaApi.get_field s -1 "filesize_limit")
               (let mode (LuaApi.type_at s -1))
@@ -145,7 +143,7 @@
         (PV.call s 4 1)))
     (fn start_command ((s Std.Foreign.C.VoidPtr) (argv Int) (opts Int)) (returns Unit) (errors (:preview String))
       (do
-        (if (|| (Std.Bool.not (is_table s argv)) (== (PV.length s argv) 0))
+        (if (|| (Std.Bool.not (NativePicker.check_table s argv)) (== (PV.length s argv) 0))
           (error (:preview "expected a nonempty argv list")))
         (PV.vim s "system")
         (PV.duplicate s argv)

@@ -145,8 +145,8 @@
         (loader_fn l "telescope.utils" "notify")
         (A.push l "actions.set.edit")
         (A.table l 0 2)
-        (string_set l (A.top l) "level" "WARN")
-        (string_set l (A.top l) "msg" msg)
+        (set_text l (A.top l) "level" "WARN")
+        (set_text l (A.top l) "msg" msg)
         (S.invoke l 2 0)
         0))
     ; Resolve an entry before tearing down the picker. Its path and filename
@@ -194,7 +194,7 @@
         (A.push l "foldmethod")
         (if reset (A.push l "expr"))
         (A.table l 0 2)
-        (set_number l (A.top l) "win" 0) (string_set l (A.top l) "scope" "local")
+        (set_number l (A.top l) "win" 0) (set_text l (A.top l) "scope" "local")
         (if reset (S.invoke l 3 0)
           (do
             (S.invoke l 2 1)

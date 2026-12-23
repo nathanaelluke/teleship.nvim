@@ -123,8 +123,8 @@
         (LuaApi.set_field l defaults "sorter")
         (if (|| (< op 6) (> op 7))
           (do
-            (finder_set_flag l defaults "push_cursor_on_edit" true)
-            (finder_set_flag l defaults "push_tagstack_on_edit" true)))
+            (set_flag l defaults "push_cursor_on_edit" true)
+            (set_flag l defaults "push_tagstack_on_edit" true)))
         (if (== op 7) (finder_method l defaults "attach_mappings" 24))
         (finder_call l 2 1)
         (let picker (LuaApi.top l))

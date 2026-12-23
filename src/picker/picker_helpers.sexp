@@ -12,8 +12,6 @@
     (fn api ((l L) (name String)) (returns Unit) (PV.api l (++ "nvim_" name)))
     (fn bool_set ((l L) (obj Int) (key String) (value Bool)) (returns Unit)
       (do (A.boolean l value) (A.set_field l obj key)))
-    (fn string_set ((l L) (obj Int) (key String) (value String)) (returns Unit)
-      (do (A.push l value) (A.set_field l obj key)))
     (fn field_string ((l L) (obj Int) (key String)) (returns String) (errors :callback)
       (do (S.get_field l obj key) (let s (A.text l -1)) (A.pop l 1) s))
     (fn field_number ((l L) (obj Int) (key String)) (returns Int) (errors :callback)
@@ -23,7 +21,7 @@
     (fn is_false ((l L) (slot Int)) (returns Bool)
       (&& (== (A.type_at l slot) 1) (Std.Bool.not (at_bool l slot))))
     (fn opt_else ((l L) (obj Int) (key String) (fallback String)) (returns Unit) (errors :callback)
-      (if (Std.Bool.not (has l obj key)) (string_set l obj key fallback)))
+      (if (Std.Bool.not (has l obj key)) (set_text l obj key fallback)))
     (fn copy_fields ((l L) (to Int) (src Int)) (returns Unit)
       (if (check_table l src)
         (do

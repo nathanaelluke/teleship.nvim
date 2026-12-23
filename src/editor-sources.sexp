@@ -2,8 +2,6 @@
 ; filtering and entry shaping are implemented in Ship.
 (add
   (module NativeEditor
-    (fn put_bool ((s Std.Foreign.C.VoidPtr) (at Int) (key String) (value Bool)) (returns Unit)
-      (do (LuaApi.boolean s value) (LuaApi.set_field s at key)))
     (fn current_buf ((s Std.Foreign.C.VoidPtr)) (returns Int) (errors (:preview String))
       (do
         (PV.api s "nvim_get_current_buf")
@@ -14,7 +12,7 @@
     (fn buffer_name ((s Std.Foreign.C.VoidPtr) (buf Int)) (returns Std.Bytes) (errors (:preview String))
       (do
         (PV.api s "nvim_buf_get_name")
-        (nfile_number s buf)
+        (NativePicker.push_int s buf)
         (PV.call s 1 1)
         (let value (LuaApi.bytes s -1))
         (LuaApi.pop s 1)
@@ -24,7 +22,7 @@
         (PV.api s "nvim_get_option_value")
         (LuaApi.push s "buflisted")
         (LuaApi.table s 0 1)
-        (FilePane.put_int s -2 "buf" buf)
+        (NativePicker.set_number s -2 "buf" buf)
         (PV.call s 2 1)
         (let result (!= (PV.bool s -1) 0))
         (LuaApi.pop s 1)
@@ -32,7 +30,7 @@
     (fn loaded ((s Std.Foreign.C.VoidPtr) (buf Int)) (returns Bool) (errors (:preview String))
       (do
         (PV.api s "nvim_buf_is_loaded")
-        (nfile_number s buf)
+        (NativePicker.push_int s buf)
         (PV.call s 1 1)
         (let result (!= (PV.bool s -1) 0))
         (LuaApi.pop s 1)
@@ -80,9 +78,9 @@
                 (if (> buf max_buf) (set max_buf buf))
                 (if (== buf current) (set has_current true))
                 (if (== buf alternate) (set has_alternate true))
-                (nfile_number s buf) (PV.put s candidates (+ 1 (PV.length s candidates)))
+                (NativePicker.push_int s buf) (PV.put s candidates (+ 1 (PV.length s candidates)))
                 (PV.field s "fn" "getbufinfo")
-                (nfile_number s buf)
+                (NativePicker.push_int s buf)
                 (PV.call s 1 1)
                 (PV.rawget s -1 1)
                 (PV.put s metadata buf)
@@ -122,8 +120,8 @@
             (LuaApi.pop s 1)
             (LuaApi.table s 0 3)
             (let entry (LuaApi.top s))
-            (FilePane.put_int s entry "bufnr" buf)
-            (FilePane.put_text s entry "flag" (if (== buf current) "%" (if (== buf alternate) "#" " ")))
+            (NativePicker.set_number s entry "bufnr" buf)
+            (NativePicker.set_text s entry "flag" (if (== buf current) "%" (if (== buf alternate) "#" " ")))
             (PV.rawget s metadata buf)
             (LuaApi.set_field s entry "info")
             (if (&& recent (|| (== buf current) (== buf alternate)))
@@ -136,9 +134,9 @@
         (if picker
           (do
             (if (Std.Bool.not (NativeTelescope.truth s opts "bufnr_width" false))
-              (FilePane.put_int s opts "bufnr_width" (Std.String.raw_byte_len (Std.Int.to_string max_buf))))
+              (NativePicker.set_number s opts "bufnr_width" (Std.String.raw_byte_len (Std.Int.to_string max_buf))))
             (if (Std.Bool.not (NativeTelescope.truth s opts "default_selection_index" false))
-              (FilePane.put_int s opts "default_selection_index" selected))))
+              (NativePicker.set_number s opts "default_selection_index" selected))))
         1))
     ; Leave the filename and the snapshot of lines on the stack.
     (fn buffer_snapshot ((s Std.Foreign.C.VoidPtr) (opts Int)) (returns Int) (errors (:preview String))
@@ -148,9 +146,9 @@
         (LuaApi.pop s 1)
         (let buf (if (> requested 0) requested (current_buf s)))
         (PV.api s "nvim_buf_get_name")
-        (nfile_number s buf) (PV.call s 1 1)
+        (NativePicker.push_int s buf) (PV.call s 1 1)
         (PV.api s "nvim_buf_get_lines")
-        (nfile_number s buf) (nfile_number s 0) (nfile_number s -1) (LuaApi.boolean s false)
+        (NativePicker.push_int s buf) (NativePicker.push_int s 0) (NativePicker.push_int s -1) (LuaApi.boolean s false)
         (PV.call s 4 1)
         buf))
     (fn buffer_lines ((s Std.Foreign.C.VoidPtr) (opts Int)) (returns Int) (errors (:preview String))
@@ -166,8 +164,8 @@
           (do
             (LuaApi.table s 0 4)
             (let entry (LuaApi.top s))
-            (FilePane.put_int s entry "bufnr" buf)
-            (FilePane.put_int s entry "lnum" line)
+            (NativePicker.set_number s entry "bufnr" buf)
+            (NativePicker.set_number s entry "lnum" line)
             (PV.duplicate s filename)
             (LuaApi.set_field s entry "filename")
             (PV.rawget s lines line)
@@ -197,7 +195,7 @@
         (if (NativeTelescope.truth s opts "show_buf_command" true)
           (do
             (PV.api s "nvim_buf_get_commands")
-            (nfile_number s 0)
+            (NativePicker.push_int s 0)
             (LuaApi.table s 0 0)
             (PV.call s 2 1)
             (let _ (append_hash s (LuaApi.top s) dest at))
@@ -245,7 +243,7 @@
           (do
             (PV.field s "fn" "getbufinfo")
             (LuaApi.table s 0 1)
-            (FilePane.put_int s -2 "bufloaded" 1)
+            (NativePicker.set_number s -2 "bufloaded" 1)
             (PV.call s 1 1)
             (let info (LuaApi.top s))
             (let (mut i) 1)
@@ -254,7 +252,7 @@
               (do
                 (PV.rawget s info i)
                 (let row (LuaApi.top s))
-                (let time (FilePane.read_int s row "lastused"))
+                (let time (NativePicker.int_field s row "lastused"))
                 (LuaApi.get_field s row "name")
                 (Std.Array.Buf.push loaded (tuple time (LuaApi.bytes s -1)))
                 (LuaApi.pop s 2)
@@ -459,10 +457,10 @@
               (do
                 (LuaApi.table s 0 4)
                 (let row (LuaApi.top s))
-                (FilePane.put_text s row "display" name)
-                (FilePane.put_text s row "value" name)
-                (FilePane.put_text s row "ordinal" name)
-                (FilePane.put_text s row "filename" file)
+                (NativePicker.set_text s row "display" name)
+                (NativePicker.set_text s row "value" name)
+                (NativePicker.set_text s row "ordinal" name)
+                (NativePicker.set_text s row "filename" file)
                 (PV.put s out pos)
                 (set pos (+ pos 1))))
             (set i (+ i 1))))
@@ -568,7 +566,7 @@
         (PV.api s "nvim_exec2")
         (LuaApi.push s "colorscheme")
         (LuaApi.table s 0 1)
-        (put_bool s -2 "output" true)
+        (NativePicker.set_flag s -2 "output" true)
         (PV.call s 2 1)
         (LuaApi.get_field s -1 "output")
         (let name (LuaApi.text s -1))
@@ -645,7 +643,7 @@
         (let (mut row) 1)
         (while (> id 0)
           (do
-            (PV.field s "fn" "histget") (LuaApi.push s kind) (nfile_number s id) (PV.call s 2 1)
+            (PV.field s "fn" "histget") (LuaApi.push s kind) (NativePicker.push_int s id) (PV.call s 2 1)
             (let item (LuaApi.top s))
             (let exists (> (PV.length s item) 0))
             (let take (if (&& exists (== kind ":") (== (LuaApi.type_at s predicate) 6))

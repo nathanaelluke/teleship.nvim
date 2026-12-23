@@ -102,7 +102,7 @@
         (A.table s 0 3)
         (B.number s (+ row 1)) (A.set_field s -2 "end_line")
         (PV.duplicate s eol) (A.set_field s -2 "hl_eol")
-        (T.link s -2 "hl_group" "TelescopeSelection")
+        (NativePicker.set_text s -2 "hl_group" "TelescopeSelection")
         (PV.call s 5 0)))
     (fn bytes ((s L) (at Int) (field String)) (returns Int)
       (do

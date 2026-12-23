@@ -11,7 +11,7 @@
       (errors :finder_callback)
       (if (Std.Bool.not (bool_field l -10007 "draining"))
         (do
-          (finder_set_flag l -10007 "draining" true)
+          (set_flag l -10007 "draining" true)
           (let deferred (finder_continuation l -10007))
           (finder_session_closure l 22 -10006 -10007)
           (if deferred (push_int l 0))
@@ -23,7 +23,7 @@
         (if (&& (finder_live l -10006 -10007) (|| (== op 21) (== (LuaApi.type_at l 2) 4)))
           (do
             (if (== op 21)
-              (finder_set_flag l -10007 "eof" true)
+              (set_flag l -10007 "eof" true)
               (do
                 (LuaApi.get_field l -10007 "chunks")
                 (if (Std.Bool.not (check_table l -1))
@@ -56,7 +56,7 @@
             (finder_feed l -10006 -10007 (LuaApi.bytes l -1) false)))
         (if (finder_live l -10006 -10007)
           (do
-            (finder_set_flag l -10007 "draining" false)
+            (set_flag l -10007 "draining" false)
             (if (< (int_field l -10007 "head") (int_field l -10007 "tail"))
               (finder_queue_drain l)
               (do
@@ -143,14 +143,14 @@
       (returns Unit) (errors :finder_callback)
       (do
         (let base (LuaApi.top l))
-        (finder_vim l "system")
+        (PV.vim l "system")
         (finder_argv l spec)
         (LuaApi.table l 0 6)
         (let options (LuaApi.top l))
         (finder_option l f spec options "cwd")
         (finder_workdir l options options)
         (finder_option l f spec options "env")
-        (finder_set_flag l options "stderr" false)
+        (set_flag l options "stderr" false)
         (finder_session_closure l (if producer 24 20) f s)
         (LuaApi.set_field l options "stdout")
         (let (mut pipe) false)
@@ -164,7 +164,7 @@
                 (do
                   (set pipe true)
                   (assign l s "writer" -1)
-                  (finder_set_flag l options "stdin" true))
+                  (set_flag l options "stdin" true))
                 (assign l options "stdin" -1)))
             (LuaApi.pop l 1)))
         (if producer

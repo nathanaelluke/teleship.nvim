@@ -5,7 +5,7 @@
     (fn dep ((s Std.Foreign.C.VoidPtr) (name String) (key String)) (returns Unit)
       (errors (:preview String))
       (do
-        (let module (GitHost.dep s name))
+        (let module (NativeEditorPicker.require_module s name))
         (PV.get s module key)
         (PV.remove s module)))
     ; string.format(fmt, ...) over stack slots; pushes the result.
@@ -59,7 +59,7 @@
         (dep s "telescope.actions.state" "get_current_picker")
         (PV.duplicate s 1)
         (PV.call s 1 1)
-        (if (Std.Bool.not (PreviewSource.is_table s -1))
+        (if (Std.Bool.not (NativePicker.check_table s -1))
           (error (:preview "attempt to index a nil value")))
         (LuaApi.top s)))
     (fn close ((s Std.Foreign.C.VoidPtr)) (returns Unit) (errors (:preview String))
@@ -129,7 +129,7 @@
     (fn selected ((s Std.Foreign.C.VoidPtr) (name String)) (returns Int) (errors (:preview String))
       (do
         (let entry (state s "get_selected_entry"))
-        (if (PreviewSource.is_table s entry) entry
+        (if (NativePicker.check_table s entry) entry
           (do (warn_no_selection s name) 0))))
 
     (fn value ((s Std.Foreign.C.VoidPtr) (entry Int) (key String)) (returns Int) (errors (:preview String))

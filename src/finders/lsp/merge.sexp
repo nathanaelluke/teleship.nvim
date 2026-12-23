@@ -67,7 +67,7 @@
             (set_top l seen)))
         (if (&& (ls_symbols op) (|| (> total 0) (== op 6)))
           (do
-            (finder_set_flag l round "filtered_symbols" true)
+            (set_flag l round "filtered_symbols" true)
             (history_action_func l "telescope.utils" "filter_symbols")
             (push_value l dest)
             (push_value l opts)
@@ -90,7 +90,7 @@
             ; Do not hand server-provided paths to an Ex command. Even
             ; nvim_cmd({cmd="drop",args={path}}) splits whitespace in paths.
             ; Clone the source view and let show_document resolve its URI.
-            (pipe_api l "api" "nvim_cmd")
+            (PV.field l "api" "nvim_cmd")
             (LuaApi.table l 0 2)
             (let command (LuaApi.top l))
             (LuaApi.push l (if (== kind "vsplit") "vsplit" "split"))
@@ -110,13 +110,13 @@
         ; already resolved by the editor in locations_to_items.
         (if (> win 0)
           (do
-            (pipe_api l "api" "nvim_set_current_win")
+            (PV.field l "api" "nvim_set_current_win")
             (push_int l win)
             (finder_call l 1 0)))
-        (pipe_api l "api" "nvim_set_current_buf")
+        (PV.field l "api" "nvim_set_current_buf")
         (push_value l buf)
         (finder_call l 1 0)
-        (pipe_api l "api" "nvim_win_set_cursor")
+        (PV.field l "api" "nvim_win_set_cursor")
         (push_int l 0)
         (LuaApi.table l 2 0)
         (push_int l (ls_number l item "lnum"))
@@ -139,7 +139,7 @@
         (let existing
           (if reuse
             (do
-              (pipe_api l "fn" "win_findbuf")
+              (PV.field l "fn" "win_findbuf")
               (push_value l buf)
               (finder_call l 1 1)
               (at l -1 1)
@@ -150,12 +150,12 @@
         (push_value l loc)
         (LuaApi.get_field l round "encoding")
         (LuaApi.table l 0 1)
-        (finder_set_flag l (LuaApi.top l) "reuse_win" reuse)
+        (set_flag l (LuaApi.top l) "reuse_win" reuse)
         (if (Std.Bool.not (LuaApi.call l 3 0))
           (if (Std.String.contains (LuaApi.text l -1) (~needle "E348:"))
             (ls_wordless_jump l buf existing item)
             (error :finder_callback)))
-        (finder_set_flag l session "closed" true)))
+        (set_flag l session "closed" true)))
     (fn ls_deliver ((l Std.Foreign.C.VoidPtr) (session Int) (round Int) (items Int))
       (returns Unit) (errors :finder_callback)
       (do
@@ -186,7 +186,7 @@
             (set_top l results)))
         (if (ls_live l round)
           (do
-            (finder_set_flag l round "notified" true)
+            (set_flag l round "notified" true)
             (LuaApi.get_field l round "done")
             (finder_call l 0 0)))))
     (fn ls_publish ((l Std.Foreign.C.VoidPtr) (session Int) (round Int))
@@ -202,7 +202,7 @@
           (ls_deliver l session round items)
           (if (== n 0)
             (do
-              (finder_set_flag l session "closed" true)
+              (set_flag l session "closed" true)
               (if (&& (> (length l round) 0)
                       (|| (< op 5)
                           (&& (== op 5)

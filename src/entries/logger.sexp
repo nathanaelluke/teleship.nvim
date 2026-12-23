@@ -31,7 +31,7 @@
       (if (&& (> options 0) (== (em_kind l options) 5))
         (do
           (LuaApi.Raw.lua_pushnil l)
-          (while (!= (em_n (LuaApi.next l (em_c options))) 0)
+          (while (!= (LuaApi.integer (LuaApi.next l (em_c options))) 0)
             (do
               (let v (em_top l))
               (em_dup l (- v 1))

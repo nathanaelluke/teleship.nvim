@@ -6,7 +6,7 @@
     (fn histo_reader ((l Std.Foreign.C.VoidPtr) (path Int) (mode String)) (returns Unit)
       (errors :finder_callback)
       (do
-        (pipe_api l "uv" "fs_open")
+        (PV.field l "uv" "fs_open")
         (push_value l path)
         (LuaApi.push l mode)
         (push_int l 438)
@@ -19,7 +19,7 @@
         (let (mut index) 1)
         (while true
           (do
-            (pipe_api l "uv" "fs_read")
+            (PV.field l "uv" "fs_read")
             (push_value l fd)
             (push_int l 65536)
             (push_int l offset)
@@ -51,8 +51,8 @@
         (if (Std.Bool.not (at_bool l -2))
           (do
             (LuaApi.pop l 2)
-            (pipe_api l "fn" "mkdir")
-            (pipe_api l "fs" "dirname")
+            (PV.field l "fn" "mkdir")
+            (PV.field l "fs" "dirname")
             (push_value l path)
             (finder_call l 1 1)
             (LuaApi.push l "p")
@@ -63,7 +63,7 @@
         (let fd (LuaApi.top l))
         (let ok (match (histo_read l fd contents)
                     (_ true) ((error :finder_callback) false)))
-        (pipe_api l "uv" "fs_close")
+        (PV.field l "uv" "fs_close")
         (push_value l fd)
         (finder_call l 1 0)
         (if (Std.Bool.not ok) (error :finder_callback))
@@ -73,7 +73,7 @@
     (fn histo_start ((l Std.Foreign.C.VoidPtr) (job Int)) (returns Unit)
       (errors :finder_callback)
       (do
-        (pipe_api l "uv" "fs_open")
+        (PV.field l "uv" "fs_open")
         (LuaApi.get_field l job "path")
         (LuaApi.get_field l job "mode")
         (push_int l 438)
@@ -103,7 +103,7 @@
         (set_top l (- box 1))))
     (fn histo_report ((l Std.Foreign.C.VoidPtr)) (returns Int) (errors :finder_callback)
       (do
-        (finder_vim l "notify")
+        (PV.vim l "notify")
         (LuaApi.get_field l -10006 "error")
         (finder_call l 1 0)
         0))
@@ -121,12 +121,12 @@
                 (key_set l -3)))))
         (if (bool_field l -10006 "error")
           (do
-            (finder_vim l "schedule")
+            (PV.vim l "schedule")
             (histo_callback l 16 -10006)
             (finder_call l 1 0)))))
     (fn histo_flush ((l Std.Foreign.C.VoidPtr)) (returns Unit) (errors :finder_callback)
       (do
-        (pipe_api l "uv" "fs_write")
+        (PV.field l "uv" "fs_write")
         (LuaApi.get_field l -10006 "fd")
         (LuaApi.get_field l -10006 "data")
         (push_int l -1)
@@ -163,7 +163,7 @@
                 (do
                   (LuaApi.push l "Telescope history: incomplete write")
                   (LuaApi.set_field l -10006 "error"))))
-            (pipe_api l "uv" "fs_close")
+            (PV.field l "uv" "fs_close")
             (LuaApi.get_field l -10006 "fd")
             (histo_callback l 15 -10006)
             (finder_call l 2 0)))

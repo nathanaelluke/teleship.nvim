@@ -1,8 +1,6 @@
 ; Native ABI entrypoint for the pure Ship file search. LuaJIT supplies
 ; the existing application ABI. This source never evaluates Lua source.
 (add
-  (fn nfile_number ((s Std.Foreign.C.VoidPtr) (n Int)) (returns Unit)
-    (LuaApi.Raw.lua_pushinteger s n))
   (fn nfile_boolean ((s Std.Foreign.C.VoidPtr) (n Int)) (returns Unit)
     (LuaApi.boolean s (!= n 0)))
   (fn nfile_argument ((s Std.Foreign.C.VoidPtr) (index Int)) (returns (Std.Option String))

@@ -100,7 +100,7 @@
         (PV.duplicate s full)
         (PV.call s 1 1)
         (let stat (LuaApi.top s))
-        (if (PreviewSource.is_table s stat)
+        (if (NativePicker.check_table s stat)
           (do
             (let kind (PreviewSource.str_option s stat "type" ""))
             (let mode (PreviewSource.int_option s stat "mode" 0))
@@ -112,8 +112,8 @@
             (let stamp (date s (if (== (date s "%Y" sec) year) "%b %d %H:%M" "%b %d  %Y") sec))
             (let target (if (== kind "link") (link_target s dir full) ""))
             (let record (Std.String.join
-              [(Std.Int.to_string mode) (Std.Int.to_string size) (TelescopePreview.hex user)
-               (TelescopePreview.hex group) (TelescopePreview.hex stamp) (escaped s name) target] (~sep ":")))
+              [(Std.Int.to_string mode) (Std.Int.to_string size) (text_hex user)
+               (text_hex group) (text_hex stamp) (escaped s name) target] (~sep ":")))
             (LuaApi.get_field s ctx "records")
             (PV.duplicate s full)
             (LuaApi.push s record)
@@ -187,7 +187,7 @@
           (do (PreviewSource.put_int s ctx "cursor" i) (queue s ctx "dir_paint"))
           (do
             (PV.optional s opts "callback")
-            (if (PreviewSource.is_function s -1)
+            (if (NativePicker.check_callback s -1)
               (do
                 (LuaApi.Raw.lua_pushinteger s buf)
                 (PV.call s 1 0)))))))

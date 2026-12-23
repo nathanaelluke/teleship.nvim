@@ -120,7 +120,7 @@
           (if (== (em_kind l row) 5)
             (do
               (LuaApi.Raw.lua_pushnil l)
-              (while (!= 0 (em_n (LuaApi.next l (em_c row))))
+              (while (!= 0 (LuaApi.integer (LuaApi.next l (em_c row))))
                 (do
                   (let col (em_int l -2))
                   (em_style l spans col (+ col 1) (em_top l))

@@ -1,11 +1,9 @@
 ; Convert Git's porcelain v1 NUL records to a lossless ASCII wire format.
 (add
-  (fn git_byte ((raw Std.Bytes) (i Int)) (returns Int)
-    (Std.Byte.to_int (Std.Bytes.at raw i)))
   (fn git_find_zero ((raw Std.Bytes) (at Int)) (returns Int)
     (do
       (let (mut i) at)
-      (while (&& (< i (Std.Bytes.len raw)) (!= (git_byte raw i) 0)) (set i (+ i 1)))
+      (while (&& (< i (Std.Bytes.len raw)) (!= (byte_at raw i) 0)) (set i (+ i 1)))
       i))
   (fn git_hex ((raw Std.Bytes) (start Int) (end Int)) (returns String)
     (Std.Bytes.to_hex (Std.Bytes.Slice.take (Std.Bytes.Slice.drop raw (~count start)) (~count (- end start)))))
@@ -31,14 +29,14 @@
           (do
             (let ending (git_find_zero raw i))
             (if (|| (>= ending n) (< (- ending i) 4)) (set valid false)
-              (if (!= (git_byte raw (+ i 2)) 32) (set valid false)
+              (if (!= (byte_at raw (+ i 2)) 32) (set valid false)
                 (do
                   (if (> i 0) (Std.String.Buf.push_str output ","))
                   (Std.String.Buf.push_str output (git_hex raw i (+ i 2)))
                   (Std.String.Buf.push_str output ":")
                   (Std.String.Buf.push_str output (git_hex raw (+ i 3) ending))
                   (Std.String.Buf.push_str output ":")
-                  (let rename (|| (git_renamed (git_byte raw i)) (git_renamed (git_byte raw (+ i 1)))))
+                  (let rename (|| (git_renamed (byte_at raw i)) (git_renamed (byte_at raw (+ i 1)))))
                   (set i (+ ending 1))
                   (if rename
                     (do
@@ -48,18 +46,16 @@
                           (Std.String.Buf.push_str output (git_hex raw i old_end))
                           (set i (+ old_end 1)))))))))))
         (if valid (++ "ok\t" (Std.String.Buf.freeze output)) "err\tinvalid git status frame"))))
-  (fn git_enc ((value String)) (returns String)
-    (Std.Bytes.to_hex (Std.String.to_bytes value)))
   (fn git_path_arg ((value Std.Bytes)) (returns Bool)
     (&& (> (Std.Bytes.len value) 0) (== (git_find_zero value 0) (Std.Bytes.len value))))
   (fn git_arg ((value Std.Bytes)) (returns Bool)
     (if (== (Std.Bytes.len value) 0) false
-      (&& (!= (git_byte value 0) 45) (== (git_find_zero value 0) (Std.Bytes.len value)))))
+      (&& (!= (byte_at value 0) 45) (== (git_find_zero value 0) (Std.Bytes.len value)))))
   (fn git_plan ((confirm Bool) (args (Std.Array String))) (returns String)
     (++ "ok\t" (++ (if confirm "1;" "0;") (Std.String.join args (~sep ",")))))
   (fn git_switch_value ((ref String) (value String)) (returns String)
     (match (Std.String.split (Std.Bytes.to_utf8_lossy (ngram_decode ref)) (~on "/"))
-      (["refs" "remotes" remote (.. branch)] (git_enc (Std.String.join branch (~sep "/"))))
+      (["refs" "remotes" remote (.. branch)] (text_hex (Std.String.join branch (~sep "/"))))
       (_ value)))
   (fn git_action_reply ((op String) (selected String) (other String) (status String) (ref String)) (returns String)
     (if (&& (hex_payload selected) (&& (hex_payload other) (&& (hex_payload status) (hex_payload ref))))
@@ -68,32 +64,32 @@
         (let b (git_arg (ngram_decode other)))
         (if (Std.Bool.not a) "err\tmissing or invalid Git selection"
           (match op
-            ("create" (git_plan true [(git_enc "switch") (git_enc "-c") selected]))
-            ("stash" (git_plan true [(git_enc "stash") (git_enc "apply") (git_enc "--index") selected]))
-            ("checkout" (git_plan false [(git_enc "checkout") selected (git_enc "--")]))
+            ("create" (git_plan true [(text_hex "switch") (text_hex "-c") selected]))
+            ("stash" (git_plan true [(text_hex "stash") (text_hex "apply") (text_hex "--index") selected]))
+            ("checkout" (git_plan false [(text_hex "checkout") selected (text_hex "--")]))
             ("switch"
               (do
                 (let branch (git_switch_value ref selected))
                 (if (git_arg (ngram_decode branch))
-                  (git_plan false [(git_enc "switch") branch]) "err\tinvalid Git branch")))
-            ("track" (git_plan false [(git_enc "checkout") (git_enc "--track") selected]))
-            ("rename" (if b (git_plan false [(git_enc "branch") (git_enc "-m") selected other]) "err\tinvalid branch name"))
-            ("delete" (git_plan true [(git_enc "branch") (git_enc "-D") (git_enc "--") selected]))
-            ("merge" (git_plan true [(git_enc "merge") (git_enc "--") selected]))
-            ("rebase" (git_plan true [(git_enc "rebase") selected]))
-            ("reset_mixed" (git_plan true [(git_enc "reset") (git_enc "--mixed") selected (git_enc "--")]))
-            ("reset_soft" (git_plan true [(git_enc "reset") (git_enc "--soft") selected (git_enc "--")]))
-            ("reset_hard" (git_plan true [(git_enc "reset") (git_enc "--hard") selected (git_enc "--")]))
+                  (git_plan false [(text_hex "switch") branch]) "err\tinvalid Git branch")))
+            ("track" (git_plan false [(text_hex "checkout") (text_hex "--track") selected]))
+            ("rename" (if b (git_plan false [(text_hex "branch") (text_hex "-m") selected other]) "err\tinvalid branch name"))
+            ("delete" (git_plan true [(text_hex "branch") (text_hex "-D") (text_hex "--") selected]))
+            ("merge" (git_plan true [(text_hex "merge") (text_hex "--") selected]))
+            ("rebase" (git_plan true [(text_hex "rebase") selected]))
+            ("reset_mixed" (git_plan true [(text_hex "reset") (text_hex "--mixed") selected (text_hex "--")]))
+            ("reset_soft" (git_plan true [(text_hex "reset") (text_hex "--soft") selected (text_hex "--")]))
+            ("reset_hard" (git_plan true [(text_hex "reset") (text_hex "--hard") selected (text_hex "--")]))
             ("checkout_file"
               (if (Std.Bool.not (git_path_arg (ngram_decode other))) "err\tmissing file"
-                (git_plan true [(git_enc "checkout") selected (git_enc "--") other])))
+                (git_plan true [(text_hex "checkout") selected (text_hex "--") other])))
             ("stage"
               (do
                 (let flags (ngram_decode status))
                 (if (< (Std.Bytes.len flags) 2) "err\tmissing Git status"
-                  (if (== (git_byte flags 1) 32)
-                    (git_plan false [(git_enc "restore") (git_enc "--staged") (git_enc "--") selected])
-                    (git_plan false [(git_enc "add") (git_enc "--") selected])))))
+                  (if (== (byte_at flags 1) 32)
+                    (git_plan false [(text_hex "restore") (text_hex "--staged") (text_hex "--") selected])
+                    (git_plan false [(text_hex "add") (text_hex "--") selected])))))
             (_ "err\tunknown Git action"))))
       "err\tinvalid Git action fields")))
 
@@ -125,42 +121,42 @@
 
   (fn git_picker_args ((kind String) (arg String) (other String)) (returns String)
     (match kind
-      ("root" (git_plan false [(git_enc "rev-parse") (git_enc "--is-bare-repository") (git_enc "--show-toplevel")]))
+      ("root" (git_plan false [(text_hex "rev-parse") (text_hex "--is-bare-repository") (text_hex "--show-toplevel")]))
       ("files"
         (if (&& (== arg "1") (== other "1")) "err\tGit does not support both --others and --recurse-submodules"
           (do
-            (let base [(git_enc "-c") (git_enc "core.quotepath=false") (git_enc "ls-files")
-                       (git_enc "-z") (git_enc "--exclude-standard") (git_enc "--cached")])
-            (let extra (if (== arg "1") [(git_enc "--others")]
-                       (if (== other "1") [(git_enc "--recurse-submodules")] [])))
+            (let base [(text_hex "-c") (text_hex "core.quotepath=false") (text_hex "ls-files")
+                       (text_hex "-z") (text_hex "--exclude-standard") (text_hex "--cached")])
+            (let extra (if (== arg "1") [(text_hex "--others")]
+                       (if (== other "1") [(text_hex "--recurse-submodules")] [])))
             (git_plan false (Std.Array.append base extra)))))
       ("status"
-        (git_plan false [(git_enc "status") (git_enc "--porcelain=v1") (git_enc "-z")
-          (git_enc (if (== arg "1") "--untracked-files=all" "--untracked-files=normal")) (git_enc "--") (git_enc ".")]))
-      ("commits" (git_plan false [(git_enc "log") (git_enc "--pretty=oneline")
-        (git_enc "--abbrev-commit") (git_enc "--") (git_enc ".")]))
+        (git_plan false [(text_hex "status") (text_hex "--porcelain=v1") (text_hex "-z")
+          (text_hex (if (== arg "1") "--untracked-files=all" "--untracked-files=normal")) (text_hex "--") (text_hex ".")]))
+      ("commits" (git_plan false [(text_hex "log") (text_hex "--pretty=oneline")
+        (text_hex "--abbrev-commit") (text_hex "--") (text_hex ".")]))
       ("bcommits" (if (&& (hex_payload arg) (git_path_arg (ngram_decode arg)))
-        (git_plan false [(git_enc "log") (git_enc "--pretty=oneline") (git_enc "--abbrev-commit")
-                        (git_enc "--follow") (git_enc "--") arg])
+        (git_plan false [(text_hex "log") (text_hex "--pretty=oneline") (text_hex "--abbrev-commit")
+                        (text_hex "--follow") (text_hex "--") arg])
         "err\tNo file selected for Git history"))
       ("range"
         (if (&& (hex_payload arg) (git_path_arg (ngram_decode arg)))
-          (git_plan false [(git_enc "log") (git_enc "--pretty=oneline") (git_enc "--abbrev-commit")
-            (git_enc "--no-patch") (git_enc "-L") arg]) "err\tinvalid Git range"))
-      ("stash" (git_plan false [(git_enc "stash") (git_enc "list")]))
+          (git_plan false [(text_hex "log") (text_hex "--pretty=oneline") (text_hex "--abbrev-commit")
+            (text_hex "--no-patch") (text_hex "-L") arg]) "err\tinvalid Git range"))
+      ("stash" (git_plan false [(text_hex "stash") (text_hex "list")]))
       ("branches"
         (do
           (let format "--format=%(HEAD)%00%(refname)%00%(authorname)%00%(upstream:lstrip=2)%00%(committerdate:format-local:%Y/%m/%d %H:%M:%S)")
-          (let base [(git_enc "for-each-ref") (git_enc format) (git_enc "--sort=-authordate") (git_enc "--")])
+          (let base [(text_hex "for-each-ref") (text_hex format) (text_hex "--sort=-authordate") (text_hex "--")])
           (if (== other "")
             (git_plan false (Std.Array.append base
-              (if (== arg "1") [(git_enc "refs/heads") (git_enc "refs/remotes")] [(git_enc "refs/heads")])))
+              (if (== arg "1") [(text_hex "refs/heads") (text_hex "refs/remotes")] [(text_hex "refs/heads")])))
             (if (&& (hex_payload other) (git_path_arg (ngram_decode other)))
               (git_plan false (Std.Array.append base [other])) "err\tinvalid Git branch pattern"))))
       ("original"
         (if (&& (&& (hex_payload arg) (hex_payload other))
                 (&& (git_arg (ngram_decode arg)) (git_path_arg (ngram_decode other))))
-          (git_plan false [(git_enc "show") (git_enc "--no-color") (++ arg (++ "3a" other)) (git_enc "--")])
+          (git_plan false [(text_hex "show") (text_hex "--no-color") (++ arg (++ "3a" other)) (text_hex "--")])
           "err\tinvalid file revision"))
       (_ "err\tinvalid git picker command")))
 
@@ -177,8 +173,8 @@
       (if (|| (!= head 1) (>= upstream n)) "-"
         (do
           (let full (git_hex data (+ head 1) ref))
-          (let local_ref (Std.String.starts_with full (~prefix (git_enc "refs/heads/"))))
-          (let remote_ref (Std.String.starts_with full (~prefix (git_enc "refs/remotes/"))))
+          (let local_ref (Std.String.starts_with full (~prefix (text_hex "refs/heads/"))))
+          (let remote_ref (Std.String.starts_with full (~prefix (text_hex "refs/remotes/"))))
           (let size (if local_ref 11 (if (&& remote remote_ref) 13 0)))
           (if (|| (== size 0) (>= (+ size 2) ref)) "-"
             (Std.String.join [(git_hex data 0 head) full (git_hex data (+ size 2) ref)
@@ -195,5 +191,5 @@
           (set valid (&& (hex_payload name) (git_arg (ngram_decode name))))
           (set i (+ i 1))))
       (if valid
-        (git_plan true (Std.Array.append [(git_enc "branch") (git_enc "-D") (git_enc "--")] refs))
+        (git_plan true (Std.Array.append [(text_hex "branch") (text_hex "-D") (text_hex "--")] refs))
         "err\tmissing or invalid Git branch"))))

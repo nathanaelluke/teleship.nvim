@@ -78,7 +78,7 @@
           (do
             ; vim.tbl_contains considers sparse arrays and named fields too.
             (LuaApi.Raw.lua_pushnil l)
-            (while (&& (Std.Bool.not yes) (!= (em_n (LuaApi.next l (em_c spec))) 0))
+            (while (&& (Std.Bool.not yes) (!= (LuaApi.integer (LuaApi.next l (em_c spec))) 0))
               (do
                 (set yes (em_is l (em_top l) name))
                 (em_set l -2)))

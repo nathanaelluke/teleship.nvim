@@ -25,7 +25,6 @@
         ((error :bytes.invalid_hex) (error (:preview "invalid hex")))))
     (fn text ((h String)) (returns String) (errors (:preview String))
       (Std.Bytes.to_utf8_lossy (bytes h)))
-    (fn hex ((s String)) (returns String) (Std.Bytes.to_hex (Std.String.to_bytes s)))
 
     ; Deliberately classify only the top level and first subtype. This follows
     ; Telescope's 'file --mime-type' policy, not a test for an embedded NUL.
@@ -141,7 +140,7 @@
                       (Std.Bool.not (Std.String.contains p (~needle " "))))
                 (set name (Std.String.trim_prefix p (~prefix "ft="))))
               (set i (- i 1)))))
-        (hex name)))
+        (text_hex name)))
 
     (fn member ((name String) (values String)) (returns Bool)
       (do
@@ -222,23 +221,23 @@
         (let args
           (if (== maker "custom") []
             (if directory
-              (if windows [(hex "cmd.exe") (hex "/c") (hex "dir") path]
-                [(hex "ls") (hex "-la") path])
+              (if windows [(text_hex "cmd.exe") (text_hex "/c") (text_hex "dir") path]
+                [(text_hex "ls") (text_hex "-la") path])
               (match maker
                 ("bat"
                   (do
-                    (let cmd (if cat [(hex "bat")] [(hex "bat") (hex "--highlight-line") (hex (str line))]))
-                    (let pager (if less [(hex "--pager") (hex paging)]
-                      (if cat [] [(hex "-r") (hex (plus (str start) ":" (str finish)))])))
+                    (let cmd (if cat [(text_hex "bat")] [(text_hex "bat") (text_hex "--highlight-line") (text_hex (str line))]))
+                    (let pager (if less [(text_hex "--pager") (text_hex paging)]
+                      (if cat [] [(text_hex "-r") (text_hex (plus (str start) ":" (str finish)))])))
                     (Std.Array.append (Std.Array.append cmd pager)
-                      [(hex "--style=plain") (hex "--color=always") (hex "--paging=always") (hex "--") path])))
+                      [(text_hex "--style=plain") (text_hex "--color=always") (text_hex "--paging=always") (text_hex "--") path])))
                 ("cat"
                   (if (&& (!= mime "-") (binary (text mime)))
-                    [(hex "echo") (hex "Binary file found. These files cannot be displayed!")]
+                    [(text_hex "echo") (text_hex "Binary file found. These files cannot be displayed!")]
                     (if less
-                      (if cat [(hex "less") (hex "-RS") path]
-                        [(hex "less") (hex "-RS") (hex (++ "+" (str start))) path])
-                      [(hex "cat") (hex "--") path])))
+                      (if cat [(text_hex "less") (text_hex "-RS") path]
+                        [(text_hex "less") (text_hex "-RS") (text_hex (++ "+" (str start))) path])
+                      [(text_hex "cat") (text_hex "--") path])))
                 (_ (error (:preview "Needs maker")))))))
         (csv (Std.Array.append base args))))
 
@@ -246,27 +245,27 @@
              (gitdir String) (toplevel String))
       (returns String) (errors (:preview String))
       (do
-        (let git (if (== gitdir "") [(hex "git")] [(hex "git") (hex "--git-dir") gitdir]))
-        (let cmd (if (== toplevel "") git (Std.Array.append git [(hex "--work-tree") toplevel])))
-        (let base (Std.Array.append cmd [(hex "--no-pager")]))
-        (let path (if (== file "") [] [(hex "--") file]))
+        (let git (if (== gitdir "") [(text_hex "git")] [(text_hex "git") (text_hex "--git-dir") gitdir]))
+        (let cmd (if (== toplevel "") git (Std.Array.append git [(text_hex "--work-tree") toplevel])))
+        (let base (Std.Array.append cmd [(text_hex "--no-pager")]))
+        (let path (if (== file "") [] [(text_hex "--") file]))
         (let (tuple style args)
           (match kind
             ("git_branch_log"
-              (tuple "branch" [(hex "log") (hex "--graph") (hex "--max-count=1000")
-                (hex "--pretty=format:%h -%d %s (%cr)") (hex "--abbrev-commit") (hex "--date=relative") value]))
-            ("git_stash_diff" (tuple "diff" [(hex "stash") (hex "show") (hex "-p") value]))
+              (tuple "branch" [(text_hex "log") (text_hex "--graph") (text_hex "--max-count=1000")
+                (text_hex "--pretty=format:%h -%d %s (%cr)") (text_hex "--abbrev-commit") (text_hex "--date=relative") value]))
+            ("git_stash_diff" (tuple "diff" [(text_hex "stash") (text_hex "show") (text_hex "-p") value]))
             ("git_commit_diff_to_parent"
-              (tuple "diff" (Std.Array.append [(hex "diff") (++ value (hex "^!"))] path)))
+              (tuple "diff" (Std.Array.append [(text_hex "diff") (++ value (text_hex "^!"))] path)))
             ("git_commit_diff_to_head"
-              (tuple "diff" (Std.Array.append [(hex "diff") (hex "--cached") value] path)))
+              (tuple "diff" (Std.Array.append [(text_hex "diff") (text_hex "--cached") value] path)))
             ("git_commit_diff_as_was"
-              (if (== file "") (tuple "diff" [(hex "show") value])
-                (tuple "detect" [(hex "show") (plus value "3a" file)])))
-            ("git_commit_message" (tuple "message" [(hex "log") (hex "-n 1") value]))
+              (if (== file "") (tuple "diff" [(text_hex "show") value])
+                (tuple "detect" [(text_hex "show") (plus value "3a" file)])))
+            ("git_commit_message" (tuple "message" [(text_hex "log") (text_hex "-n 1") value]))
             ("git_file_diff"
               (if (|| (== status "??") (== status "A ")) (tuple "file" [])
-                (tuple "diff" [(hex "diff") (hex "HEAD") (hex "--") value])))
+                (tuple "diff" [(text_hex "diff") (text_hex "HEAD") (text_hex "--") value])))
             (_ (error (:preview "invalid git preview action")))))
         (if (== style "file") "file"
           (do
@@ -276,7 +275,7 @@
 
     (fn search_query ((kind String) (value String) (scope String)) (returns String)
       (errors (:preview String))
-      (hex (match kind
+      (text_hex (match kind
         ("ctags"
           (do
             (let raw (Std.String.replace value (~from "\\/") (~to "/")))
@@ -304,11 +303,8 @@
         ("autocommands" "Autocommands Preview") ("highlights" "Highlights Preview")
         ("pickers" "") ("display_content" "") (_ (error (:preview "invalid preview kind")))))
 
-    (fn bytes_at ((data Std.Bytes) (index Int)) (returns Int)
-      (Std.Byte.to_int (Std.Bytes.at data index)))
-    (fn numeric ((b Int)) (returns Bool) (&& (>= b 48) (<= b 57)))
     (fn hexdigit ((b Int)) (returns Bool)
-      (|| (numeric b) (|| (&& (>= b 65) (<= b 70)) (&& (>= b 97) (<= b 102)))))
+      (|| (TelescopePath.digit b) (|| (&& (>= b 65) (<= b 70)) (&& (>= b 97) (<= b 102)))))
     (fn git_span ((row Int) (start Int) (end Int) (group_name String)) (returns String)
       (++ (Std.String.join [(str row) (str start) (str end) group_name] (~sep ":")) ","))
 
@@ -329,23 +325,23 @@
             (if (== kind "message")
               (if (< row 3)
                 (do
-                  (while (&& (< i n) (> (bytes_at data i) 32)) (set i (+ i 1)))
+                  (while (&& (< i n) (> (byte_at data i) 32)) (set i (+ i 1)))
                   (let name (match row
                     (0 "TelescopeResultsIdentifier") (1 "TelescopePreviewUser") (_ "TelescopePreviewDate")))
                   (if (< i n) (Std.String.Buf.push_str out (git_span row (+ i 1) n name)))))
               (do
-                (while (&& (< i n) (Std.Bool.not (hexdigit (bytes_at data i)))) (set i (+ i 1)))
+                (while (&& (< i n) (Std.Bool.not (hexdigit (byte_at data i)))) (set i (+ i 1)))
                 ; The date in brackets stays plain: Telescope passes vim.hl.range
                 ; a wrong end position there, and ignores the error.
                 (let at i)
-                (while (&& (< i n) (hexdigit (bytes_at data i))) (set i (+ i 1)))
+                (while (&& (< i n) (hexdigit (byte_at data i))) (set i (+ i 1)))
                 (if (< i n) (Std.String.Buf.push_str out (git_span row at i "TelescopeResultsIdentifier")))
                 (let (mut branch) -1)
                 (while (< (+ i 1) n)
                   (do
-                    (let a (bytes_at data i))
-                    (let b (bytes_at data (+ i 1)))
-                    (if (&& (== a 32) (== b 40) (== branch -1) (> i 0) (== (bytes_at data (- i 1)) 45))
+                    (let a (byte_at data i))
+                    (let b (byte_at data (+ i 1)))
+                    (if (&& (== a 32) (== b 40) (== branch -1) (> i 0) (== (byte_at data (- i 1)) 45))
                       (set branch (+ i 1)))
                     (if (&& (>= branch 0) (&& (== a 41) (== b 32)))
                       (do
@@ -377,7 +373,7 @@
                     (let line (Std.String.join ["  " (pad_right (text event) 14) "▏"
                           (pad_right (text pattern) 8) " " (text cmd)] (~sep "")))
                     (Std.String.Buf.push_str out (bit (flag selected)))
-                    (Std.String.Buf.push_str out (hex line))
+                    (Std.String.Buf.push_str out (text_hex line))
                     (Std.String.Buf.push_str out ","))))
               (_ (error (:preview "invalid autocmd row"))))
             (set pos (+ pos 1))))
@@ -388,7 +384,7 @@
       (do
         (if (|| (< width 0) (> width 65536)) (error (:preview "invalid autocmd width")))
         (let header (Std.String.join [" augroup: " name " - [ " (str count) " entries ]"] (~sep "")))
-        (csv [(hex header) (hex (Std.String.repeat "─" (~count width))) (str (+ row 1)) (str row)])))
+        (csv [(text_hex header) (text_hex (Std.String.repeat "─" (~count width))) (str (+ row 1)) (str row)])))
 
     (fn highlight_row ((line String)) (returns String)
       (do
@@ -397,7 +393,7 @@
         (if (|| (< start 0) (< delim 0)) ""
           (do
             (let name (Std.Clone.clone (Std.String.Slice.take_bytes line (~count delim))))
-            (++ (Std.String.join [(hex name) (str start) (hex line)] (~sep ":")) ",")))))
+            (++ (Std.String.join [(text_hex name) (str start) (text_hex line)] (~sep ":")) ",")))))
 
     (fn highlight_rows ((data String)) (returns String)
       (do
@@ -466,7 +462,7 @@
             (let lang (Std.Array.at available i))
             (if (== (Std.String.raw_byte_len lang) 2)
               (do
-                (Std.String.Buf.push_str result (hex lang))
+                (Std.String.Buf.push_str result (text_hex lang))
                 (Std.String.Buf.push_str result ",")))
             (set i (+ i 1))))
         (if (&& fallback (Std.Bool.not (member "en" langs)))
@@ -492,14 +488,14 @@
               (Std.String.Buf.push_str out arg)
               (if (== i 1)
                 (Std.String.Buf.push_str out
-                  (++ "," (csv [(hex "--no-optional-locks") (hex "-c") (hex "core.fsmonitor=false")
-                              (hex "-c") (hex "color.ui=false")]))))
+                  (++ "," (csv [(text_hex "--no-optional-locks") (text_hex "-c") (text_hex "core.fsmonitor=false")
+                              (text_hex "-c") (text_hex "color.ui=false")]))))
               (if flags
                 (do
-                  (if (|| (== arg (hex "diff")) (|| (== arg (hex "show")) (== arg (hex "log"))))
-                    (Std.String.Buf.push_str out (++ "," (hex "--no-color"))))
-                  (if (|| (!= kind "git_stash_diff") (== arg (hex "show"))) (set flags false))))
-              (if (== arg (hex "--no-pager")) (set flags true))
+                  (if (|| (== arg (text_hex "diff")) (|| (== arg (text_hex "show")) (== arg (text_hex "log"))))
+                    (Std.String.Buf.push_str out (++ "," (text_hex "--no-color"))))
+                  (if (|| (!= kind "git_stash_diff") (== arg (text_hex "show"))) (set flags false))))
+              (if (== arg (text_hex "--no-pager")) (set flags true))
               (set i (+ i 1))))
           (Std.String.Buf.freeze out))))
 
@@ -570,7 +566,7 @@
                 (let owners (if windows "  "
                   (Std.String.join [" " (pad_right owner user_width) " " (pad_right grp group_width) "  "] (~sep ""))))
                 (let prefix (Std.String.join [perms " " (human_size n) owners stamp "  "] (~sep "")))
-                (let name (if (&& (== head "l") (!= target "")) (plus file (hex " -> ") (path_arg target)) file))
+                (let name (if (&& (== head "l") (!= target "")) (plus file (text_hex " -> ") (path_arg target)) file))
                 (let start (Std.String.raw_byte_len prefix))
                 (let date_pos (- (- start 2) (Std.String.raw_byte_len stamp)))
                 (let spans (Std.String.Buf.new))
@@ -589,7 +585,7 @@
                     (Std.String.Buf.push_str spans (ls_span grp_at (+ grp_at (Std.String.raw_byte_len grp)) "Group"))))
                 (Std.String.Buf.push_str spans (ls_span date_pos (- start 2) "Date"))
                 (Std.String.Buf.push_str spans (ls_span start (+ start (/ (Std.String.raw_byte_len file) 2)) group_name))
-                (plus dirs (++ (hex prefix) name) (++ "|" (Std.String.Buf.freeze spans)))))))
+                (plus dirs (++ (text_hex prefix) name) (++ "|" (Std.String.Buf.freeze spans)))))))
         (_ (error (:preview "invalid directory record")))))
 
     (fn listing ((data String) (user_width Int) (group_width Int) (windows Bool) (short Bool))
@@ -688,10 +684,10 @@
         ((tuple "picker_rows" [sorting height count])
           (picker_rows sorting (integer height) (integer count)))
         ((tuple "picker_title" [title_text default_text])
-          (if (== default_text "") title_text (plus title_text (hex " ─ ") default_text)))
+          (if (== default_text "") title_text (plus title_text (text_hex " ─ ") default_text)))
         ((tuple "man" [section page col])
-          (csv [(plus page "2f" section) (hex "man") (path_arg section) (path_arg page)
-            (hex (if (flag col) "col" "cat")) (if (flag col) (hex "-bx") "")]))
+          (csv [(plus page "2f" section) (text_hex "man") (path_arg section) (path_arg page)
+            (text_hex (if (flag col) "col" "cat")) (if (flag col) (text_hex "-bx") "")]))
         ((tuple "git_readonly" [kind value file status gitdir toplevel])
           (readonly kind (git kind
             (path_arg value) (path_arg file) (text status) (path_arg gitdir) (path_arg toplevel))))

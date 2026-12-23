@@ -97,7 +97,7 @@
                   (push_value l text) (put l -2 1)
                   (A.push l "TelescopePromptCounter") (put l -2 2) (put l -2 1)
                   (A.set_field l style "virt_text")
-                  (string_set l style "virt_text_pos" "right_align")
+                  (set_text l style "virt_text_pos" "right_align")
                   (S.invoke l 5 0)
                   (bump l "status" 1)))))
           (set_top l before))))

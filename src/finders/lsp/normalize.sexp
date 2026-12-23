@@ -8,11 +8,11 @@
     (fn ls_uri ((l Std.Foreign.C.VoidPtr) (method String) (legacy String))
       (returns Unit)
       (do
-        (finder_vim l "uri")
+        (PV.vim l "uri")
         (if (check_table l -1)
           (do (LuaApi.get_field l -1 method) (erase l -2)))
         (if (Std.Bool.not (check_callback l -1))
-          (do (LuaApi.pop l 1) (finder_vim l legacy)))))
+          (do (LuaApi.pop l 1) (PV.vim l legacy)))))
     (fn ls_hierarchy_choice ((l Std.Foreign.C.VoidPtr) (session Int) (list Int))
       (returns Int) (errors :finder_callback)
       (do
@@ -27,7 +27,7 @@
                 (push_value l list)
                 (finder_call l 1 1))
               (do
-                (pipe_api l "fn" "inputlist")
+                (PV.field l "fn" "inputlist")
                 (LuaApi.table l count 0)
                 (let labels (LuaApi.top l))
                 (let (mut i) 0)

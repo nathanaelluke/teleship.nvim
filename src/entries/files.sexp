@@ -15,7 +15,7 @@
       (do
         (LuaApi.push l "__telescope_grep_record")
         (LuaApi.rawget l (em_c 2))
-        (if (&& (== (em_kind l -1) 4) (!= (em_n (LuaApi.Raw.lua_rawequal l (em_c 1) (em_c -1))) 0))
+        (if (&& (== (em_kind l -1) 4) (!= (LuaApi.integer (LuaApi.Raw.lua_rawequal l (em_c 1) (em_c -1))) 0))
           (do
             (let matches (em_field l -10006 "matches"))
             (if (== (em_kind l matches) 0)
@@ -42,7 +42,7 @@
           (if (== (em_kind l record) 5)
             (do
               (em_get l record "__telescope_grep_record")
-              (if (!= (em_n (LuaApi.Raw.lua_rawequal l (em_c value) (em_c -1))) 0)
+              (if (!= (LuaApi.integer (LuaApi.Raw.lua_rawequal l (em_c value) (em_c -1))) 0)
                 (do
                   (em_fields l 1 record ["filename" "lnum" "col" "text"])
                   (set hit true)))))))

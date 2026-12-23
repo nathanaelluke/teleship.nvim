@@ -39,28 +39,15 @@
         value))
     (fn finder_index ((l Std.Foreign.C.VoidPtr) (row Int) (index Int))
       (returns Unit) (errors :finder_callback)
-      (if (== 0 (LuaApi.integer (LuaApi.Raw.lua_getmetatable l (LuaApi.c row))))
-        (set_number l row "index" index)
-        (do
-          (LuaApi.push l "__newindex")
-          (key_get l -2)
-          (let intercept (> (LuaApi.type_at l -1) 0))
-          (LuaApi.pop l 2)
-          (if intercept
-            (do
-              (nested l 1002)
-              (finish_closure l 0)
-              (push_value l row)
-              (LuaApi.push l "index")
-              (push_int l index)
-              (finder_call l 3 0))
-            (set_number l row "index" index)))))
+      (do
+        (let intercept (LuaApi.has_newindex l (LuaApi.c row)))
+        (if intercept (do (nested l 1002) (finish_closure l 0) (push_value l row)))
+        (LuaApi.push l "index")
+        (push_int l index)
+        (if intercept (finder_call l 3 0) (key_set l row))))
     (fn finder_copy ((l Std.Foreign.C.VoidPtr) (dest Int) (source Int) (key String))
       (returns Unit) (errors :finder_callback)
       (do (finder_get l source key) (LuaApi.set_field l dest key)))
-    (fn finder_set_flag ((l Std.Foreign.C.VoidPtr) (dest Int) (key String) (value Bool))
-      (returns Unit)
-      (do (LuaApi.boolean l value) (LuaApi.set_field l dest key)))
     (fn finder_make_factory ((l Std.Foreign.C.VoidPtr) (opts Int)) (returns Unit)
       (errors :finder_callback)
       (do
@@ -119,7 +106,7 @@
         (set_top l 1)
         (let finder (finder_object l 1 10 12))
         (finder_method l finder "_telescope_query" 30)
-        (finder_vim l "islist")
+        (PV.vim l "islist")
         (push_value l 1)
         (finder_call l 1 1)
         (let list (at_bool l -1))
@@ -395,7 +382,7 @@
   (add
     (fn finder_clock ((l Std.Foreign.C.VoidPtr)) (returns Int) (errors :finder_callback)
       (do
-        (finder_vim l "uv")
+        (PV.vim l "uv")
         (LuaApi.get_field l -1 "hrtime")
         (finder_call l 0 1)
         (let now (at_int l -1))
@@ -521,7 +508,7 @@
       (do
         ; The list is filled once; later queries keep the normal pace.
         (if (Std.Bool.not (bool_field l 1 "_filled"))
-          (do (finder_set_flag l 1 "_filled" true) (LuaApi.delay_gc l (length l 5) 300)))
+          (do (set_flag l 1 "_filled" true) (LuaApi.delay_gc l (length l 5) 300)))
         (LuaApi.table l 0 7)
         (assign l 6 "rows" 5)
         (assign l 6 "result" 3)

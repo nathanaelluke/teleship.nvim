@@ -4,7 +4,7 @@
     (do
       (em_target l 1)
       (if (|| (<= (em_kind l 2) 0)
-              (&& (== (em_kind l 2) 3) (== (em_n (LuaApi.Raw.lua_rawequal l (em_c 2) (em_c 2))) 0)))
+              (&& (== (em_kind l 2) 3) (== (LuaApi.integer (LuaApi.Raw.lua_rawequal l (em_c 2) (em_c 2))) 0)))
         (do (LuaApi.push l "invalid entry cache key") (error :entry_callback)))
       (em_dup l 2) (em_dup l value) (LuaApi.rawset l (em_c 1))))
   ; The second callback result decides whether to write through. A false

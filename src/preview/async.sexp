@@ -18,7 +18,7 @@
         (PV.rawget s table_idx buf)
         (LuaApi.Raw.lua_pushnil s)
         (PV.put s table_idx buf)
-        (if (&& kill (PreviewSource.is_table s -1))
+        (if (&& kill (NativePicker.check_table s -1))
           (do
             (PV.optional s -1 "kill")
             (PV.duplicate s -2)
@@ -38,7 +38,7 @@
             (PV.duplicate s handle)
             (PV.put s -2 buf)
             (LuaApi.pop s 1))
-          (if (PreviewSource.is_table s handle)
+          (if (NativePicker.check_table s handle)
             (do
               (PV.optional s handle "kill")
               (PV.duplicate s handle)
@@ -234,7 +234,7 @@
                       (match (NativePreview.write s buf opts ticket (LuaApi.top s))
                         (_ ()) ((error _) ()))))
                   (PV.optional s opts "on_error")
-                  (if (PreviewSource.is_function s -1)
+                  (if (NativePicker.check_callback s -1)
                     (do
                       (LuaApi.push s reason)
                       (LuaApi.Raw.lua_pushinteger s buf)
@@ -256,7 +256,7 @@
         (LuaApi.set_field s ctx "source")
         (if command
           (do
-            (if (|| (Std.Bool.not (PreviewSource.is_table s source)) (== (PV.length s source) 0))
+            (if (|| (Std.Bool.not (NativePicker.check_table s source)) (== (PV.length s source) 0))
               (error (:preview "expected a nonempty argv list")))
             (PV.vim s "system")
             (PV.duplicate s source)
@@ -281,7 +281,7 @@
         (if (!= (LuaApi.type_at s 2) 3) (error (:preview "missing preview buffer")))
         (let buf (PV.num s 2))
         (if (<= buf 0) (error (:preview "expected an explicit preview buffer")))
-        (if (Std.Bool.not (PreviewSource.is_table s 3))
+        (if (Std.Bool.not (NativePicker.check_table s 3))
           (do (PV.resize s 2) (LuaApi.table s 0 0)))
         (let ticket (request s 1 3 buf command))
         (LuaApi.Raw.lua_pushinteger s ticket)

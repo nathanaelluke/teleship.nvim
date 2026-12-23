@@ -68,13 +68,13 @@
         (if (Std.Bool.not (check_table l input)) (finder_raise l "expected picker options"))
         (if (Std.Bool.not (finder_flag l input "bufnr"))
           (do
-            (pipe_api l "api" "nvim_get_current_buf")
+            (PV.field l "api" "nvim_get_current_buf")
             (finder_call l 0 1)
             (history_action_write l input "bufnr" -1)
             (LuaApi.pop l 1)))
         (if (Std.Bool.not (finder_flag l input "winnr"))
           (do
-            (pipe_api l "api" "nvim_get_current_win")
+            (PV.field l "api" "nvim_get_current_win")
             (finder_call l 0 1)
             (history_action_write l input "winnr" -1)
             (LuaApi.pop l 1)))
@@ -86,7 +86,7 @@
         (let theme (history_action_field l pconf "theme"))
         (if (at_bool l theme)
           (history_action_func l "telescope.themes" (++ "get_" (LuaApi.text l theme)))
-          (finder_vim l "deepcopy"))
+          (PV.vim l "deepcopy"))
         (push_value l pconf)
         (finder_call l 1 1)
         (let defaults (LuaApi.top l))
@@ -100,7 +100,7 @@
         ; configured theme can provide a different default attachment.
         (builtin_opts_compose l pconf input)
         (builtin_opts_compose l defaults input)
-        (finder_vim l "tbl_extend")
+        (PV.vim l "tbl_extend")
         (LuaApi.push l "force")
         (push_value l defaults)
         (push_value l input)

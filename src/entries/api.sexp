@@ -1,16 +1,15 @@
 ; Telescope entries: stack primitives on the shared LuaJIT ABI.
 (add
   (fn em_c ((n Int)) (returns Std.Foreign.C.Int) (LuaApi.c n))
-  (fn em_n ((n Std.Foreign.C.Int)) (returns Int) (Std.Foreign.C.Int.to_int n))
-  (fn em_top ((l Std.Foreign.C.VoidPtr)) (returns Int) (em_n (LuaApi.Raw.lua_gettop l)))
+  (fn em_top ((l Std.Foreign.C.VoidPtr)) (returns Int) (LuaApi.integer (LuaApi.Raw.lua_gettop l)))
   (fn em_set ((l Std.Foreign.C.VoidPtr) (n Int)) (returns Unit) (LuaApi.Raw.lua_settop l (em_c n)))
   (fn em_dup ((l Std.Foreign.C.VoidPtr) (n Int)) (returns Unit) (LuaApi.Raw.lua_pushvalue l (em_c n)))
-  (fn em_kind ((l Std.Foreign.C.VoidPtr) (n Int)) (returns Int) (em_n (LuaApi.Raw.lua_type l (em_c n))))
-  (fn em_truth ((l Std.Foreign.C.VoidPtr) (n Int)) (returns Bool) (!= 0 (em_n (LuaApi.Raw.lua_toboolean l (em_c n)))))
+  (fn em_kind ((l Std.Foreign.C.VoidPtr) (n Int)) (returns Int) (LuaApi.integer (LuaApi.Raw.lua_type l (em_c n))))
+  (fn em_truth ((l Std.Foreign.C.VoidPtr) (n Int)) (returns Bool) (!= 0 (LuaApi.integer (LuaApi.Raw.lua_toboolean l (em_c n)))))
   (fn em_table ((l Std.Foreign.C.VoidPtr) (a Int) (h Int)) (returns Int)
     (do (LuaApi.Raw.lua_createtable l (em_c a) (em_c h)) (em_top l)))
   (fn em_call ((l Std.Foreign.C.VoidPtr) (args Int) (results Int)) (returns Unit)
-    (if (!= 0 (em_n (LuaApi.Raw.lua_pcall l (em_c args) (em_c results) (em_c 0))))
+    (if (!= 0 (LuaApi.integer (LuaApi.Raw.lua_pcall l (em_c args) (em_c results) (em_c 0))))
         (error :entry_callback)))
   (fn em_get ((l Std.Foreign.C.VoidPtr) (table Int) (key String)) (returns Unit)
     (do (LuaApi.push l key) (em_lookup l table)))
@@ -26,7 +25,7 @@
   (fn em_is ((l Std.Foreign.C.VoidPtr) (source Int) (key String)) (returns Bool)
     (do
       (LuaApi.push l key)
-      (let ok (!= 0 (em_n (LuaApi.Raw.lua_rawequal l (em_c source) (em_c -1)))))
+      (let ok (!= 0 (LuaApi.integer (LuaApi.Raw.lua_rawequal l (em_c source) (em_c -1)))))
       (em_set l -2)
       ok))
   (fn em_mt ((l Std.Foreign.C.VoidPtr) (object Int) (mt Int)) (returns Unit)
@@ -61,7 +60,7 @@
 
 (add
   (fn em_check ((l Std.Foreign.C.VoidPtr) (n Int)) (returns Unit)
-    (if (== (em_n (LuaApi.Raw.lua_checkstack l (em_c n))) 0)
+    (if (== (LuaApi.integer (LuaApi.Raw.lua_checkstack l (em_c n))) 0)
       (do
         (LuaApi.push l "Telescope: no Lua stack space for entry")
         (error :entry_callback))))

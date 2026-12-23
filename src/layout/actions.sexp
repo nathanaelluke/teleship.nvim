@@ -53,9 +53,9 @@
         (B.raw_field s picker "hidden_previewer")
         (let hidden (A.top s))
         (match (F.toggle_preview (K.truth s active) visible (K.truth s hidden))
-          ("hide" (do (PV.duplicate s active) (P.assign s picker "hidden_previewer")
+          ("hide" (do (PV.duplicate s active) (B.store_field s picker "hidden_previewer")
             (P.unset s picker "previewer") true))
-          ("show" (do (PV.duplicate s hidden) (P.assign s picker "previewer")
+          ("show" (do (PV.duplicate s hidden) (B.store_field s picker "previewer")
             (P.unset s picker "hidden_previewer") true))
           (_ false))))
     (fn field_value ((s L) (at Int) (field String)) (returns String)
@@ -106,7 +106,7 @@
               (for (at [a b])
                 (do
                   (if (== key "mirror") (A.boolean s (== value "1")) (A.push s value))
-                  (P.assign s at key)))
+                  (B.store_field s at key)))
               true))
           (_ false))))
     (fn cycle_kind ((s L) (at Int)) (returns String)
@@ -136,19 +136,19 @@
         (let old (S.str (number s picker "__layout_index")))
         (let change (Std.String.split (F.cycle direction old (Std.Array.Buf.take entries)) (~on ",")))
         (let selected (S.int (Std.Array.at change 0)))
-        (B.number s selected) (P.assign s picker "__layout_index")
+        (B.number s selected) (B.store_field s picker "__layout_index")
         (PV.rawget s choices selected)
         (let entry (A.top s))
         (match (Std.Array.at change 1)
           ("name"
             (do
-              (PV.duplicate s entry) (P.assign s picker "layout_strategy")
-              (A.table s 0 0) (P.assign s picker "layout_config")))
+              (PV.duplicate s entry) (B.store_field s picker "layout_strategy")
+              (A.table s 0 0) (B.store_field s picker "layout_config")))
           ("table"
             (do
-              (B.raw_field s entry "layout_strategy") (P.assign s picker "layout_strategy")
+              (B.raw_field s entry "layout_strategy") (B.store_field s picker "layout_strategy")
               (B.raw_field s entry "layout_config") (let _ (P.ensure_table s))
-              (P.assign s picker "layout_config")))
+              (B.store_field s picker "layout_config")))
           (_
             (do
               (PV.vim s "inspect")
@@ -165,7 +165,7 @@
               (PV.rawget s all (if (== source "first") 1 (number s picker "current_previewer_index")))
               (if (Std.Bool.not (K.truth s -1)) (do (A.pop s 1) (A.Raw.lua_pushnil s))))
             (A.Raw.lua_pushnil s)))
-        (P.assign s picker "previewer")
+        (B.store_field s picker "previewer")
         true))
     (fn invoke ((s L) (op String)) (returns Int) (errors :callback (:preview String) (:invalid String))
       (do

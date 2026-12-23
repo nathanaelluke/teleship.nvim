@@ -107,14 +107,12 @@
     (fn log ((s L) (state Int) (msg String)) (returns Unit)
       (do (A.push s msg) (append s state "msgs" (A.top s)) (A.pop s 1)))
     (fn done ((s L) (state Int)) (returns Unit)
-      (do (A.boolean s true) (P.assign s state "done")))
+      (do (A.boolean s true) (B.store_field s state "done")))
     (fn flag ((s L) (at Int) (key String)) (returns Bool)
       (do
         (B.raw_field s at key)
         (let result (K.truth s -1))
         (A.pop s 1) result))
-    (fn integer ((s L) (at Int) (key String)) (returns Int)
-      (do (B.raw_field s at key) (B.take_number s)))
     (fn terms ((s L) (text Int)) (returns Unit) (errors (:preview String))
       (do
         (PV.api s "nvim_replace_termcodes")
@@ -139,8 +137,8 @@
     (fn failure ((s L) (state Int) (at Int)) (returns Unit)
       (do
         (A.table s 0 3)
-        (T.link s -2 "location" "Error while running on complete")
-        (T.link s -2 "expected" "To Work")
+        (NativePicker.set_text s -2 "location" "Error while running on complete")
+        (NativePicker.set_text s -2 "expected" "To Work")
         (PV.duplicate s at) (A.set_field s -2 "actual")
         (append s state "results" (A.top s))
         (done s state)))
@@ -153,7 +151,7 @@
         (let actual (A.top s))
         (A.table s 0 5)
         (let entry (A.top s))
-        (T.link s entry "location" (if ok location (++ "Error: " location)))
+        (NativePicker.set_text s entry "location" (if ok location (++ "Error: " location)))
         (B.number s i) (A.set_field s entry "case")
         (PV.duplicate s actual) (A.set_field s entry "actual")
         (B.raw_field s spec "_type") (A.set_field s entry "_type")
@@ -218,12 +216,12 @@
     (fn tick ((s L) (ctx Int) (state Int) (delay Int)) (returns Unit) (errors (:preview String))
       (if (Std.Bool.not (flag s ctx "queued"))
         (do
-          (let i (integer s ctx "pos"))
+          (let i (TelescopeLayoutActions.number s ctx "pos"))
           (B.raw_field s ctx "input")
           (let input (A.bytes s -1))
           (let n (Std.Bytes.len input))
           (let end (batch input i))
-          (B.number s end) (P.assign s ctx "pos")
+          (B.number s end) (B.store_field s ctx "pos")
           (if (> end i)
             (do
               (let keys (Std.Bytes.Slice.take (Std.Bytes.Slice.drop input (~count i)) (~count (- end i))))
@@ -232,12 +230,12 @@
               (feed s (A.top s) "" false)))
           (if (>= end n)
             (do
-              (A.boolean s true) (P.assign s ctx "queued")
+              (A.boolean s true) (B.store_field s ctx "queued")
               (defer s ctx "post_typed" delay))))))
     (fn advance ((s L) (ctx Int) (stage String)) (returns Unit) (errors (:preview String))
       (do
         (let state (P.child s ctx "state"))
-        (let delay (integer s ctx "delay"))
+        (let delay (TelescopeLayoutActions.number s ctx "delay"))
         (if (Std.Bool.not (flag s state "done"))
           (match stage
             ("tick" (tick s ctx state delay))
@@ -259,7 +257,7 @@
                 (let key (- (A.top s) 1))
                 (A.table s 0 3)
                 (PV.duplicate s key) (A.set_field s -2 "case")
-                (T.link s -2 "expected" "<a valid key>")
+                (NativePicker.set_text s -2 "expected" "<a valid key>")
                 (PV.duplicate s key) (A.set_field s -2 "actual")
                 (error :object)))
             (A.pop s 1)))
@@ -268,8 +266,8 @@
         (A.table s 1 0)
         (completion s state 2 3)
         (PV.put s -2 1)
-        (P.assign s opts "on_complete")
-        (callback s state "on_error") (P.assign s opts "_on_error")
+        (B.store_field s opts "on_complete")
+        (callback s state "on_error") (B.store_field s opts "_on_error")
         (log s state "Starting picker")
         (K.require_module s "telescope.builtin")
         (K.lookup s (A.top s) (A.text s 1))
@@ -325,7 +323,7 @@
         (K.require_module s "telescope.testharness.runner")
         (let state (P.child s (A.top s) "state"))
         (log s state "Loading Test")
-        (P.assign s request "state")
+        (B.store_field s request "state")
         (A.set_field s -10002 "runner")
         ; User input is never interpolated into code.  Both entry points
         ; accept exactly one caller-supplied chunk or file, as in Neovim.
@@ -410,7 +408,7 @@
         (A.boolean s true) (A.set_field s -2 "rpc")
         (A.table s 0 4)
         (for (name ["XDG_CONFIG_HOME" "XDG_DATA_HOME" "XDG_STATE_HOME" "XDG_CACHE_HOME"])
-          (T.link s -2 name dir))
+          (NativePicker.set_text s -2 name dir))
         (A.set_field s -2 "env")
         (PV.call s 2 1)
         (let job (B.take_number s))
@@ -430,7 +428,7 @@
         (A.table s 0 3)
         (A.boolean s file) (A.set_field s -2 "file")
         (PV.duplicate s source) (A.set_field s -2 "source")
-        (T.link s -2 "report" key)
+        (NativePicker.set_text s -2 "report" key)
         (sent s 2)
         ; A fixed documented v:lua reference only: the target is the compiled
         ; Ship entry point above. Asynchronous dispatch keeps the deadline in
@@ -496,7 +494,7 @@
         (match op
           ("not_" (do
             (if (!= (A.type_at s 1) 5) (error (:preview "Expected a Telescope assertion table")))
-            (A.push s "are_not") (P.assign s 1 "_type") (PV.duplicate s 1) 1))
+            (A.push s "are_not") (B.store_field s 1 "_type") (PV.duplicate s 1) 1))
           ("run_file" (run s true))
           ("run_string" (run s false))
           ("bootstrap" (bootstrap s))

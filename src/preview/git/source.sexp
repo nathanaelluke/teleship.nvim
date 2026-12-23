@@ -70,7 +70,7 @@
             (LuaApi.get_field s opts "current_file")
             (let rel (GitHost.relative s (- (LuaApi.top s) 1) (LuaApi.top s)))
             (let prefix (GitHost.payload (git_range_reply (Std.Int.to_string first) (Std.Int.to_string last) "")))
-            (++ (git_enc prefix) (Std.Bytes.to_hex rel)))
+            (++ (text_hex prefix) (Std.Bytes.to_hex rel)))
           file))
         (PV.resize s base)
         result))
@@ -95,7 +95,7 @@
           (do
             (LuaApi.get_field s opts "git_command")
             (let source (LuaApi.top s))
-            (if (|| (Std.Bool.not (PreviewSource.is_table s source)) (< (PV.length s source) 1))
+            (if (|| (Std.Bool.not (NativePicker.check_table s source)) (< (PV.length s source) 1))
               (error (:preview "git_command must be a nonempty argv list")))
             (LuaApi.table s (+ (PV.length s source) 1) 0)
             (let cmd (LuaApi.top s))
@@ -114,16 +114,16 @@
                 (LuaApi.Raw.lua_pushlstring s (TelescopePreview.bytes (Std.Array.at args (- (Std.Array.len args) 1))))
                 (PV.put s cmd i)))
             (tuple cmd zero false))
-          (tuple (GitHost.argv s opts (Std.Array.append [(git_enc "--no-pager")] args)) nul true))))
+          (tuple (GitHost.argv s opts (Std.Array.append [(text_hex "--no-pager")] args)) nul true))))
     (fn maker ((s Std.Foreign.C.VoidPtr) (opts Int) (kind String)) (returns Int)
       (errors (:preview String))
       (if (== kind "branches") 0
         (do
           (LuaApi.get_field s opts "entry_maker")
-          (if (PreviewSource.is_function s -1) (LuaApi.top s)
+          (if (NativePicker.check_callback s -1) (LuaApi.top s)
             (do
               (LuaApi.pop s 1)
-              (let mod (GitHost.dep s "telescope.make_entry"))
+              (let mod (NativeEditorPicker.require_module s "telescope.make_entry"))
               (let name (match kind
                 ("files" "gen_from_file") ("status" "gen_from_git_status")
                 ("stash" "gen_from_git_stash") (_ "gen_from_git_commits")))
@@ -133,7 +133,7 @@
               (LuaApi.top s))))))
     (fn accept ((s Std.Foreign.C.VoidPtr) (entries Int) (row Int)) (returns Unit)
       (errors (:preview String))
-      (if (PreviewSource.is_table s row)
+      (if (NativePicker.check_table s row)
         (do
           (GitHost.lookup s row "valid")
           (let good (|| (== (LuaApi.type_at s -1) 0) (!= (PV.bool s -1) 0)))
@@ -168,7 +168,7 @@
                 (LuaApi.pop s 1)
                 (if (> w (PreviewSource.int_option s widths field 0))
                   (PreviewSource.put_int s widths field w))))
-            (let entry_module (GitHost.dep s "telescope.make_entry"))
+            (let entry_module (NativeEditorPicker.require_module s "telescope.make_entry"))
             (GitHost.lookup s entry_module "set_default_entry_mt")
             (PV.duplicate s row)
             (PV.duplicate s opts)
@@ -186,7 +186,7 @@
     (fn format_branches ((s Std.Foreign.C.VoidPtr) (rows Int) (widths Int)) (returns Unit)
       (errors (:preview String))
       (do
-        (let module_idx (GitHost.dep s "telescope.pickers.entry_display"))
+        (let module_idx (NativeEditorPicker.require_module s "telescope.pickers.entry_display"))
         (LuaApi.get_field s module_idx "create")
         (LuaApi.table s 0 2)
         (let opts (LuaApi.top s))
@@ -263,7 +263,7 @@
                   (++ flags (++ "20" (if custom path value)))))
                 (PV.call s 1 1)
                 (let row (LuaApi.top s))
-                (if (&& (PreviewSource.is_table s row) (Std.Bool.not custom))
+                (if (&& (NativePicker.check_table s row) (Std.Bool.not custom))
                   (do
                     (PV.duplicate s full)
                     (LuaApi.set_field s row "path")
@@ -289,9 +289,9 @@
             (let (mut start) 0)
             (while (<= i n)
               (do
-                (if (|| (== i n) (== (git_byte raw i) delimiter))
+                (if (|| (== i n) (== (byte_at raw i) delimiter))
                   (do
-                    (let end (if (&& (Std.Bool.not zero) (&& (> i start) (== (git_byte raw (- i 1)) 13))) (- i 1) i))
+                    (let end (if (&& (Std.Bool.not zero) (&& (> i start) (== (byte_at raw (- i 1)) 13))) (- i 1) i))
                     (if (> end start)
                       (do
                         (if (== kind "branches")

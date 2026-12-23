@@ -17,10 +17,10 @@
     (fn valid_window ((s Std.Foreign.C.VoidPtr) (win Int)) (returns Bool)
       (valid s win "nvim_win_is_valid"))
     (fn status_win ((s Std.Foreign.C.VoidPtr)) (returns Int)
-      (if (Std.Bool.not (PreviewSource.is_table s 3)) -1
+      (if (Std.Bool.not (NativePicker.check_table s 3)) -1
         (do
           (PV.optional s 3 "layout")
-          (let win (if (PreviewSource.is_table s -1)
+          (let win (if (NativePicker.check_table s -1)
             (do
               (PV.optional s -1 "preview")
               (let n (PreviewSource.int_option s -1 "winid" -1))
@@ -124,7 +124,7 @@
     (fn owners ((s Std.Foreign.C.VoidPtr)) (returns Unit)
       (do
         (LuaApi.get_field s -10000 "telescope.native.preview.owners")
-        (if (Std.Bool.not (PreviewSource.is_table s -1))
+        (if (Std.Bool.not (NativePicker.check_table s -1))
           (do
             (LuaApi.pop s 1)
             (LuaApi.table s 0 4)
@@ -185,7 +185,7 @@
         (LuaApi.Raw.lua_pushinteger s buf)
         (LuaApi.table s 0 3)
         (let data (LuaApi.top s))
-        (if (PreviewSource.is_table s 2) (PreviewClass.copy_field s 2 "preview_title" data "title"))
+        (if (NativePicker.check_table s 2) (PreviewClass.copy_field s 2 "preview_title" data "title"))
         (if (== (LuaApi.type_at s key) 4)
           (do
             (PV.duplicate s key)
@@ -209,7 +209,7 @@
             (let opts (LuaApi.top s))
             (PV.optional s 1 "state")
             (let state (LuaApi.top s))
-            (if (Std.Bool.not (PreviewSource.is_table s state)) (error (:preview "preview state unavailable")))
+            (if (Std.Bool.not (NativePicker.check_table s state)) (error (:preview "preview state unavailable")))
             (if terminal (PV.duplicate s 2)
               (if (PreviewClass.user_has s opts "get_buffer_by_name")
                 (do
@@ -305,7 +305,7 @@
                 (PreviewTerm.stop s buf)
                 (dispose s buf)))
             (set i (+ i 1))))
-        (if (PreviewSource.is_table s state)
+        (if (NativePicker.check_table s state)
           (for (name ["bufnr" "bufname" "termopen_id" "termopen_bufnr"])
             (PreviewClass.nil_field s state name)))
         (for (name ["_cache" "_owned" "_jobs" "_ready"])
@@ -315,7 +315,7 @@
         (PV.optional s 1 "state")
         (let state (LuaApi.top s))
         (let kind (PreviewSource.str_option s 1 "_kind" "generic"))
-        (if (PreviewSource.is_table s state)
+        (if (NativePicker.check_table s state)
           (if (PreviewBuiltin.is_term kind)
             (PreviewTerm.control s name state)
             (if (|| (== name "scroll_fn") (== name "scroll_horizontal_fn"))

@@ -93,9 +93,9 @@
                   (do
                     (A.table l 0 3)
                     (let row (A.top l))
-                    (string_set l row "mode" mode)
-                    (string_set l row "keybind" lhs)
-                    (string_set l row "desc" desc)
+                    (set_text l row "mode" mode)
+                    (set_text l row "keybind" lhs)
+                    (set_text l row "desc" desc)
                     (put l result (+ 1 (length l result)))))
                 (A.pop l 1)))
             (A.pop l 1)))

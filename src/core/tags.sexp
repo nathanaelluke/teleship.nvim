@@ -28,7 +28,6 @@
     ; first "kind:" anywhere in the extension fields followed by at least
     ; one non-space byte. A bare short kind is not shown. The source line
     ; hint is our own and only steers the jump.
-    (fn space ((c Int)) (returns Bool) (|| (== c 32) (&& (>= c 9) (<= c 13))))
     (type Tag (record (.name (mut Std.Bytes)) (.file (mut Std.Bytes))
       (.line (mut String)) (.kind (mut Std.Bytes)) (.hint (mut String))
       (.direction (mut String)) (.body (mut Std.Bytes)) (.skip (mut Int))))
@@ -49,10 +48,10 @@
           (do
             (if (&& (== (entry_chr line i) 107) (== (entry_chr line (+ i 1)) 105)
                     (== (entry_chr line (+ i 2)) 110) (== (entry_chr line (+ i 3)) 100)
-                    (== (entry_chr line (+ i 4)) 58) (Std.Bool.not (space (entry_chr line (+ i 5)))))
+                    (== (entry_chr line (+ i 4)) 58) (Std.Bool.not (entry_space (entry_chr line (+ i 5)))))
               (do
                 (let (mut stop) (+ i 5))
-                (while (&& (< stop n) (Std.Bool.not (space (entry_chr line stop)))) (set stop (+ stop 1)))
+                (while (&& (< stop n) (Std.Bool.not (entry_space (entry_chr line stop)))) (set stop (+ stop 1)))
                 (set (.kind tag) (part line (+ i 5) stop))
                 (set found true)))
             (set i (+ i 1))))
@@ -162,8 +161,6 @@
             (~sep ":")))
           (status status))))
 
-    (fn hex ((s String)) (returns String) (Std.Bytes.to_hex (Std.String.to_bytes s)))
-
     ; Decode the ctags escape layer, then quote for a literal, case-sensitive
     ; Vim search. Keep only the optional leading ^ and terminal $ anchors.
     (fn search ((pattern Std.Bytes)) (returns String)
@@ -205,7 +202,7 @@
               (do
                 (let suffix (Std.String.trim_prefix name (~prefix "local.definition")))
                 (let kind (Std.String.trim_prefix suffix (~prefix ".")))
-                (let lower (hex (Std.String.to_ascii_lowercase kind)))
+                (let lower (text_hex (Std.String.to_ascii_lowercase kind)))
                 (let (mut found) false)
                 (if (!= filter "")
                   (for (item wanted) (if (== item lower) (set found true))))
@@ -214,5 +211,5 @@
                     (if (Std.Bool.not (Std.String.Buf.is_empty out)) (Std.String.Buf.push_str out ","))
                     (Std.String.Buf.push_int out i)
                     (Std.String.Buf.push_str out ":")
-                    (Std.String.Buf.push_str out (hex kind))))))))
+                    (Std.String.Buf.push_str out (text_hex kind))))))))
         (Std.String.Buf.freeze out)))))

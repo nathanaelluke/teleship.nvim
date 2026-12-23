@@ -3,7 +3,6 @@
 (add
   (module TelescopeCommand
     (fn text ((s String)) (returns String) (entry_text s))
-    (fn is_digit ((c Int)) (returns Bool) (&& (>= c 48) (<= c 57)))
     (fn is_letter ((c Int)) (returns Bool)
       (|| (== c 95) (&& (>= c 65) (<= c 90)) (&& (>= c 97) (<= c 122))))
 

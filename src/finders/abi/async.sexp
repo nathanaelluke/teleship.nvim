@@ -3,9 +3,6 @@
 ; shutdown, iteration, callback delivery, and state retained between reads.
 (in NativePicker
   (add
-    (fn pipe_api ((l Std.Foreign.C.VoidPtr) (scope String) (key String)) (returns Unit)
-      (do (finder_vim l scope) (LuaApi.get_field l -1 key) (erase l -2)))
-
     (fn pipe_env ((l Std.Foreign.C.VoidPtr) (env Int)) (returns Unit) (errors :finder_callback)
       (do
         (if (Std.Bool.not (check_table l env)) (finder_raise l "'env' has to be a table"))
@@ -46,7 +43,7 @@
             (erase l command)))
         (if (Std.Bool.not (finder_flag l opts "skip_validation"))
           (do
-            (pipe_api l "fn" "executable")
+            (PV.field l "fn" "executable")
             (push_value l command)
             (let checked (LuaApi.call l 1 1))
             (if (&& checked (!= (at_int l -1) 1))
@@ -218,12 +215,12 @@
       (do
         (let n (LuaApi.top l))
         (if (bool_field l -10006 "sent") (finder_raise l "Oneshot channel can only send once"))
-        (finder_set_flag l -10006 "sent" true)
+        (set_flag l -10006 "sent" true)
         (LuaApi.get_field l -10006 "waiter")
         (let (mut i) 1)
         (if (check_callback l -1)
           (do
-            (finder_set_flag l -10006 "received" true)
+            (set_flag l -10006 "received" true)
             (clear l -10006 "waiter")
             (while (<= i n) (do (push_value l i) (set i (+ i 1))))
             (finder_call l n 0))
@@ -248,7 +245,7 @@
               (let n (int_field l -10006 "count"))
               (if (== 0 (LuaApi.integer (LuaApi.Raw.lua_checkstack l (LuaApi.c (+ n 4)))))
                 (finder_raise l "insufficient channel stack"))
-              (finder_set_flag l -10006 "received" true)
+              (set_flag l -10006 "received" true)
               (let (mut i) 1)
               (set_top l 1)
               (while (<= i n)
@@ -288,7 +285,7 @@
             (finder_get l 1 "eof_tx")
             (finder_call l 0 0))
           (do
-            (pipe_api l "uv" "new_pipe")
+            (PV.field l "uv" "new_pipe")
             (LuaApi.boolean l false)
             (finder_call l 1 1)
             (if (Std.Bool.not (at_bool l -1)) (finder_raise l "unable to allocate pipe"))
@@ -315,8 +312,8 @@
       (if (&& (Std.Bool.not (bool_field l pipe "_closed"))
               (|| force (bool_field l pipe "eof")))
         (do
-          (finder_set_flag l pipe "_closed" true)
-          (finder_set_flag l pipe "cancelled" force)
+          (set_flag l pipe "_closed" true)
+          (set_flag l pipe "cancelled" force)
           (LuaApi.get_field l pipe "handle")
           (let handle (LuaApi.top l))
           (if (&& (at_bool l handle) (Std.Bool.not (pipe_shutting l handle)))
@@ -329,7 +326,7 @@
             (do
               (LuaApi.get_field l pipe "_reader")
               (let state (LuaApi.top l))
-              (if force (finder_set_flag l state "cancelled" true))
+              (if force (set_flag l state "cancelled" true))
               (pipe_resume_later l state pipe)
               (LuaApi.pop l 1)))
           (if (&& (Std.Bool.not force) (bool_field l pipe "eof"))
@@ -353,7 +350,7 @@
                 (erase l -2))
               (do
                 (LuaApi.pop l 1)
-                (pipe_api l "fs" "normalize")))
+                (PV.field l "fs" "normalize")))
             (push_value l cwd)
             (finder_call l 1 1)
             (if (> (length l -1) 0) (assign l dest "cwd" -1) (assign l dest "cwd" cwd))
@@ -380,7 +377,7 @@
             (LuaApi.pop l 1)
             (set index (+ index 1))))
         (LuaApi.set_field l uv "stdio")
-        (pipe_api l "uv" "spawn")
+        (PV.field l "uv" "spawn")
         (push_value l (- uv 1))
         (push_value l uv)
         (nested l 15)
@@ -396,7 +393,7 @@
     (fn pipe_shutdown ((l Std.Foreign.C.VoidPtr) (job Int) (force Bool)) (returns Unit)
       (errors :finder_callback)
       (do
-        (finder_set_flag l job "is_shutdown" true)
+        (set_flag l job "is_shutdown" true)
         (for (name ["stdin" "stdout" "stderr"])
           (do
             (LuaApi.get_field l job name)

@@ -1,5 +1,7 @@
 ; Paths and other raw bytes are passed between modules as lowercase hex.
 (add
+  (fn text_hex ((value String)) (returns String) (Std.Bytes.to_hex (Std.String.to_bytes value)))
+  (fn byte_at ((data Std.Bytes) (index Int)) (returns Int) (Std.Byte.to_int (Std.Bytes.at data index)))
   (fn hex_payload ((value String)) (returns Bool)
     (do
       (let size (Std.String.raw_byte_len value))

@@ -2,9 +2,6 @@
 ; Inputs are raw Lua byte strings. All indices in the algorithm are
 ; zero-based; the public positions are one-based bytes.
 (add
-  (fn fzy_octet ((text Std.Bytes) (i Int)) (returns Int)
-    (Std.Byte.to_int (Std.Bytes.at text i)))
-
   (fn fzy_upper ((c Int)) (returns Bool)
     (&& (>= c 65) (<= c 90)))
 
@@ -120,7 +117,7 @@
               (let score
                 (if (|| (== byte lower) (== byte upper))
                   (do
-                    (let extra (fzy_bonus (if (== j 0) separator (fzy_octet b (- j 1)))
+                    (let extra (fzy_bonus (if (== j 0) separator (byte_at b (- j 1)))
                                           (Std.Byte.to_int byte) separator))
                     (if (== i 0)
                       (+ (* (Std.Float.from_int j) -0.005) extra)

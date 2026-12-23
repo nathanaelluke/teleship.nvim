@@ -110,7 +110,7 @@
           (let style (extmark_base l buf ns row start))
           (set_number l style "end_col" end)
           (set_number l style "priority" priority)
-          (string_set l style "hl_group" group)
+          (set_text l style "hl_group" group)
           (if (Std.Bool.not (A.call l 5 0)) (A.pop l 1)))))
     (fn prompt_icon ((l L)) (returns Unit) (errors :callback)
       (do
@@ -212,7 +212,7 @@
             (let style (extmark_base l buf ns row first))
             (set_number l style "end_col" 0)
             (set_number l style "priority" 200)
-            (string_set l style "hl_group" group)
+            (set_text l style "hl_group" group)
             (S.invoke l 5 0))
           (if (&& (>= first 0) (> (+ end shift) first) (<= (+ end shift) (Std.Bytes.len line))
                   (plain_edge line first) (plain_edge line (+ end shift)))

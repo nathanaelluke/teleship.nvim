@@ -283,9 +283,8 @@
           (set i (+ i 1))))
       accepted))
 
-  (fn entry_apropos ((line String) (sections (Std.Array String))) (returns String)
+  (fn entry_apropos ((s Std.Bytes) (sections (Std.Array String))) (returns String)
     (do
-      (let s (entry_bytes line))
       (let n (Std.Bytes.len s))
       (let (mut open) (entry_find s "(" 0))
       (let (mut close) (entry_find s ")" (+ open 1)))

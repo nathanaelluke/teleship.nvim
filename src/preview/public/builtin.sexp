@@ -8,7 +8,7 @@
     (fn key ((s Std.Foreign.C.VoidPtr) (kind String)) (returns Unit) (errors (:preview String))
       (do
         (LuaApi.Raw.lua_pushnil s)
-        (if (PreviewSource.is_table s 2)
+        (if (NativePicker.check_table s 2)
           (do
             (for (name ["path" "filename" "value"])
               (if (!= (LuaApi.type_at s -1) 4)
@@ -83,12 +83,12 @@
     (fn maker ((s Std.Foreign.C.VoidPtr) (opts Int)) (returns Bool)
       (do
         (PV.optional s opts "buffer_previewer_maker")
-        (if (PreviewSource.is_function s -1) true
+        (if (NativePicker.check_callback s -1) true
           (do
             (LuaApi.pop s 1)
             (LuaApi.get_field s -10000 "_LOADED")
             (LuaApi.get_field s -1 "telescope.config")
-            (if (PreviewSource.is_table s -1)
+            (if (NativePicker.check_table s -1)
               (do
                 (LuaApi.get_field s -1 "values")
                 (if (PreviewClass.has s -1 "buffer_previewer_maker")
@@ -103,7 +103,7 @@
         (let args (LuaApi.top s))
         (for (name ["winid" "bufname"]) (PreviewClass.copy_field s state name args name))
         (for (name ["preview" "file_encoding"]) (PreviewClass.copy_field s opts name args name))
-        (if (&& (!= kind "cat") (PreviewSource.is_table s 2))
+        (if (&& (!= kind "cat") (NativePicker.check_table s 2))
           (do
             (for (name ["lnum" "lnend" "col" "colend"])
               (PreviewClass.copy_field s 2 name args name))
@@ -166,8 +166,8 @@
     (fn install ((s Std.Foreign.C.VoidPtr) (target Int)) (returns Unit) (errors (:preview String))
       (do
         (let base (LuaApi.top s))
-        (let term (GitHost.dep s "telescope.previewers.term_previewer"))
-        (let buffers (GitHost.dep s "telescope.previewers.buffer_previewer"))
+        (let term (NativeEditorPicker.require_module s "telescope.previewers.term_previewer"))
+        (let buffers (NativeEditorPicker.require_module s "telescope.previewers.buffer_previewer"))
         (PreviewClass.copy_field s term "new_termopen_previewer" target "new_termopen_previewer")
         (PreviewClass.copy_field s buffers "new_buffer_previewer" target "new_buffer_previewer")
         (PreviewClass.copy_field s buffers "file_maker" target "buffer_previewer_maker")

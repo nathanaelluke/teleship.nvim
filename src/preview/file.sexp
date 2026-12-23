@@ -5,7 +5,7 @@
     (fn push_options ((s Std.Foreign.C.VoidPtr) (opts Int)) (returns Int)
       (do
         (PV.optional s opts "preview")
-        (if (Std.Bool.not (PreviewSource.is_table s -1))
+        (if (Std.Bool.not (NativePicker.check_table s -1))
           (do
             (LuaApi.pop s 1)
             (LuaApi.table s 0 8)
@@ -161,15 +161,15 @@
         (PV.optional s preview "treesitter")
         (let ts (LuaApi.top s))
         (let use
-          (if (PreviewSource.is_table s ts)
+          (if (NativePicker.check_table s ts)
             (do
               (PV.optional s ts "enable")
               (let enable (LuaApi.top s))
               (let result
-                (if (PreviewSource.is_table s enable) (contains s enable ft)
+                (if (NativePicker.check_table s enable) (contains s enable ft)
                   (do
                     (PV.optional s ts "disable")
-                    (let deny (&& (PreviewSource.is_table s -1) (contains s (LuaApi.top s) ft)))
+                    (let deny (&& (NativePicker.check_table s -1) (contains s (LuaApi.top s) ft)))
                     (LuaApi.pop s 1)
                     (&& (Std.Bool.not deny) (|| (== (LuaApi.type_at s enable) 0) (!= (PV.bool s enable) 0))))))
               (LuaApi.pop s 1)
@@ -195,7 +195,7 @@
       (returns Bool) (errors (:preview String))
       (do
         (PV.optional s preview name)
-        (if (PreviewSource.is_function s -1)
+        (if (NativePicker.check_callback s -1)
           (do
             (LuaApi.get_field s ctx "source")
             (LuaApi.get_field s ctx "buf")
@@ -282,7 +282,7 @@
         (let key (++ reason "_hook"))
         (let preview (push_options s opts))
         (PV.optional s preview key)
-        (let supplied (PreviewSource.is_function s -1))
+        (let supplied (NativePicker.check_callback s -1))
         (LuaApi.pop s 1)
         (if supplied
           (do (let _ (hook s ctx opts preview key)) ())
@@ -347,7 +347,7 @@
         (let binary (&& (!= mime "") (TelescopePreview.binary mime)))
         (PreviewSource.put_bool s ctx "possible_binary" binary)
         (PV.optional s preview "mime_hook")
-        (let supplied (PreviewSource.is_function s -1))
+        (let supplied (NativePicker.check_callback s -1))
         (LuaApi.pop s 1)
         (if (&& binary supplied) (issue s ctx opts "mime") (start_read s ctx opts))))
     (fn detect_lines ((s Std.Foreign.C.VoidPtr) (lines Int)) (returns String)

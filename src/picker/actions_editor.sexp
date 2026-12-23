@@ -80,7 +80,7 @@
               (let title (field_string l picker "prompt_title"))
               (let base (match title ((or "Live Grep" "Live grep") "Find Word")
                 ("LSP Dynamic Workspace Symbols" "LSP Workspace Symbols") (_ "Fuzzy over")))
-              (string_set l (A.top l) "prompt_title" (++ base (++ " (" (++ (field_string l picker "_prompt") ")"))))
+              (set_text l (A.top l) "prompt_title" (++ base (++ " (" (++ (field_string l picker "_prompt") ")"))))
               (S.invoke l 2 0) 0))
           ((or "mouse_click" "double_mouse_click") (mouse_schedule l picker (== key "double_mouse_click")))
           ((or "insert_symbol" "insert_symbol_i") (insert_symbol l (== key "insert_symbol_i")))

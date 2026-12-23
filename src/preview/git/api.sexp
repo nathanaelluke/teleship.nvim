@@ -47,7 +47,7 @@
     (fn attach ((s Std.Foreign.C.VoidPtr) (kind String)) (returns Unit)
       (errors (:preview String))
       (do
-        (let actions (GitHost.dep s "telescope.actions"))
+        (let actions (NativeEditorPicker.require_module s "telescope.actions"))
         (let records (GitHost.payload (git_picker_keys (GitSource.label kind))))
         (for (row (Std.String.split records (~on ";")))
           (match (Std.String.split row (~on ":"))
@@ -64,7 +64,7 @@
     (fn configured ((s Std.Foreign.C.VoidPtr) (key String) (opts Int)) (returns Bool)
       (errors (:preview String))
       (do
-        (let cfg (GitHost.dep s "telescope.config"))
+        (let cfg (NativeEditorPicker.require_module s "telescope.config"))
         (GitHost.lookup s cfg "values")
         (GitHost.lookup s -1 key)
         (if (== (PV.bool s -1) 0)
@@ -78,7 +78,7 @@
     (fn previews ((s Std.Foreign.C.VoidPtr) (kind String) (opts Int) (defaults Int))
       (returns Unit) (errors (:preview String))
       (do
-        (let previews (GitHost.dep s "telescope.previewers"))
+        (let previews (NativeEditorPicker.require_module s "telescope.previewers"))
         (let label (GitSource.label kind))
         (if (TelescopePreview.is_commits label)
           (do
@@ -106,7 +106,7 @@
         (let continuation (== (LuaApi.type_at s -1) 4))
         (let raw (LuaApi.bytes s 1))
         (let rename (&& (>= (Std.Bytes.len raw) 4)
-          (|| (git_renamed (git_byte raw 0)) (git_renamed (git_byte raw 1)))))
+          (|| (git_renamed (byte_at raw 0)) (git_renamed (byte_at raw 1)))))
         (if (&& rename (Std.Bool.not continuation))
           (do (PV.duplicate s 1) (PV.put s pending 1) 0)
           (do
@@ -135,11 +135,11 @@
             (LuaApi.Raw.lua_pushinteger s row)
             (PV.call s 2 0)))
         (PV.optional s 1 "finder")
-        (if (PreviewSource.is_table s -1)
+        (if (NativePicker.check_table s -1)
           (do
             (PV.optional s -1 "results")
             (let entries (LuaApi.top s))
-            (if (PreviewSource.is_table s entries)
+            (if (NativePicker.check_table s entries)
               (do
                 ; A rejected custom row or first half of a rename can leave
                 ; nil slots, so #results is not a reliable emptiness test.
@@ -147,7 +147,7 @@
                 (LuaApi.Raw.lua_pushnil s)
                 (while (&& (Std.Bool.not found) (!= (LuaApi.integer (LuaApi.next s (LuaApi.c entries))) 0))
                   (do
-                    (if (PreviewSource.is_table s -1) (set found (PreviewSource.bool_option s -1 "valid" true)))
+                    (if (NativePicker.check_table s -1) (set found (PreviewSource.bool_option s -1 "valid" true)))
                     (LuaApi.pop s 1)))
                 (if (Std.Bool.not found)
                   (do
@@ -160,7 +160,7 @@
         (let base (LuaApi.top s))
         (let (tuple argv zero literal) (GitSource.command s opts kind))
         (let maker (GitSource.maker s opts kind))
-        (let finders (GitHost.dep s "telescope.finders"))
+        (let finders (NativeEditorPicker.require_module s "telescope.finders"))
         (GitHost.lookup s finders "new_oneshot_job")
         (PV.duplicate s argv)
         (LuaApi.table s 0 6)
@@ -213,13 +213,13 @@
           (PreviewClass.method s defaults "attach_mappings" "ship_cb_git_attach" kind))
         (if (Std.Bool.not (configured s "file_sorter" opts))
           (do
-            (let sorters (GitHost.dep s "telescope.sorters"))
+            (let sorters (NativeEditorPicker.require_module s "telescope.sorters"))
             (GitHost.lookup s sorters "get_fuzzy_file")
             (PV.duplicate s opts)
             (PV.call s 1 1)))
         (LuaApi.set_field s defaults "sorter")
         (previews s kind opts defaults)
-        (let pickers (GitHost.dep s "telescope.pickers"))
+        (let pickers (NativeEditorPicker.require_module s "telescope.pickers"))
         (GitHost.lookup s pickers "new")
         (PV.duplicate s opts)
         (PV.duplicate s defaults)
@@ -245,7 +245,7 @@
             (let opts (GitHost.options s 1))
             (PreviewSource.put_bool s opts "operator" false)
             (PreviewSource.put_bool s opts "operator_callback" true)
-            (let op (GitHost.dep s "telescope.operators"))
+            (let op (NativeEditorPicker.require_module s "telescope.operators"))
             (GitHost.lookup s op "run_operator")
             (LuaApi.push s kind)
             (PreviewClass.capture s "ship_cb_git_picker" 1)

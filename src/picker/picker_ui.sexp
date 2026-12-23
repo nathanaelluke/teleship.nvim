@@ -18,7 +18,7 @@
       (do
         (api l "exec_autocmds") (A.push l "User")
         (A.table l 0 2)
-        (string_set l (A.top l) "pattern" name)
+        (set_text l (A.top l) "pattern" name)
         (bool_set l (A.top l) "modeline" false)
         (S.invoke l 2 0)))
     (fn opt_value ((l L) (obj Int) (scope String) (name String) (value String))
@@ -161,8 +161,8 @@
             (loader_fn l "telescope.utils" "notify")
             (A.push l "pickers.find")
             (A.table l 0 2)
-            (string_set l (A.top l) "level" "ERROR")
-            (string_set l (A.top l) "msg" (++ "`initial_mode` should be one of ['normal', 'insert'] but passed " mode))
+            (set_text l (A.top l) "level" "ERROR")
+            (set_text l (A.top l) "msg" (++ "`initial_mode` should be one of ['normal', 'insert'] but passed " mode))
             (S.invoke l 2 0)))))
     (fn schedule_picker ((l L) (op Int) (epoch Int)) (returns Unit) (errors :callback)
       (do

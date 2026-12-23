@@ -3,14 +3,12 @@
 (add
   (module PreviewUtils
     (fn object ((s Std.Foreign.C.VoidPtr) (index Int)) (returns Int)
-      (if (PreviewSource.is_table s index) index (do (LuaApi.table s 0 4) (LuaApi.top s))))
-    (fn same ((s Std.Foreign.C.VoidPtr) (a Int) (b Int)) (returns Bool)
-      (!= (LuaApi.integer (LuaApi.Raw.lua_rawequal s (LuaApi.c a) (LuaApi.c b))) 0))
+      (if (NativePicker.check_table s index) index (do (LuaApi.table s 0 4) (LuaApi.top s))))
     (fn cached ((s Std.Foreign.C.VoidPtr) (opts Int) (buf Int)) (returns Unit) (errors (:preview String))
       (do
         (NativePreview.cancel s buf)
         (PV.optional s opts "callback")
-        (if (PreviewSource.is_function s -1)
+        (if (NativePicker.check_callback s -1)
           (do (LuaApi.Raw.lua_pushinteger s buf) (PV.call s 1 0))
           (LuaApi.pop s 1))))
     (fn file_maker ((s Std.Foreign.C.VoidPtr)) (returns Int) (errors (:preview String))
@@ -36,7 +34,7 @@
           (do
             (PreviewFile.defaults s opts)
             (PV.optional s opts "bufname")
-            (let hit (same s 1 -1))
+            (let hit (NativePicker.equal s 1 -1))
             (LuaApi.pop s 1)
             (if hit
               (do (cached s opts buf) (LuaApi.boolean s true))
@@ -94,7 +92,7 @@
     (fn command ((s Std.Foreign.C.VoidPtr) (ctx Int) (opts Int) (source Int)
                  (stage String) (stdin Int)) (returns Unit) (errors (:preview String))
       (do
-        (if (|| (Std.Bool.not (PreviewSource.is_table s source)) (== (PV.length s source) 0))
+        (if (|| (Std.Bool.not (NativePicker.check_table s source)) (== (PV.length s source) 0))
           (error (:preview "expected a nonempty argv list")))
         (PV.vim s "system")
         (PV.duplicate s source)
@@ -116,7 +114,7 @@
         (if (<= buf 0) (error (:preview "expected a preview buffer")))
         (PV.optional s opts "value")
         (PV.optional s opts "bufname")
-        (let hit (&& (!= (PV.bool s -1) 0) (same s -1 -2)))
+        (let hit (&& (!= (PV.bool s -1) 0) (NativePicker.equal s -1 -2)))
         (LuaApi.pop s 2)
         (if hit (cached s opts buf)
           (do
@@ -161,7 +159,7 @@
                 (PV.call s 5 0)))
             (PreviewFile.still_current s ctx)
             (PV.optional s opts "callback")
-            (if (PreviewSource.is_function s -1)
+            (if (NativePicker.check_callback s -1)
               (do
                 (LuaApi.Raw.lua_pushinteger s buf)
                 (PV.duplicate s lines)

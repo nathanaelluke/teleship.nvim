@@ -18,7 +18,7 @@
         (let (mut i) 0)
         (while (< i length)
           (do
-            (if (== (git_byte raw i) separator)
+            (if (== (byte_at raw i) separator)
               (do
                 (if (> i begin)
                   (Std.Array.Buf.push out
@@ -41,7 +41,7 @@
     (fn command_for ((tool String) (cwd String) (flags String) (name String) (dirs (Std.Array String)))
       (returns (tuple Std.Process.Command Int))
       (do
-        (let plan (file_args tool flags (git_enc name) dirs))
+        (let plan (file_args tool flags (text_hex name) dirs))
         (let parsed (Std.String.split plan (~on ";")))
         (let written (Std.String.split (Std.Array.at parsed 1) (~on ",")))
         (let argv (Std.Array.Buf.new))

@@ -52,7 +52,7 @@
         (let enabled (check_table l defaults))
         (LuaApi.table l 0 10)
         (let obj (LuaApi.top l))
-        (finder_set_flag l obj "enabled" enabled)
+        (set_flag l obj "enabled" enabled)
         (if enabled
           (do
             (if (finder_flag l defaults "limit") (finder_copy l obj defaults "limit"))

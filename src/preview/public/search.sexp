@@ -67,7 +67,7 @@
         (LuaApi.push s flags)
         (LuaApi.Raw.lua_pushinteger s stop)
         (LuaApi.Raw.lua_pushinteger s 100)
-        (if (&& (LuaApi.call s 4 1) (PreviewSource.is_table s -1))
+        (if (&& (LuaApi.call s 4 1) (NativePicker.check_table s -1))
           (do
             (PV.rawget s -1 1)
             (PV.rawget s -2 2)

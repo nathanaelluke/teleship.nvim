@@ -6,12 +6,6 @@
     (fn lookup ((s Std.Foreign.C.VoidPtr) (idx Int) (key String))
       (returns Unit) (errors (:preview String))
       (PV.get s idx key))
-    (fn dep ((s Std.Foreign.C.VoidPtr) (name String)) (returns Int) (errors (:preview String))
-      (do
-        (LuaApi.get_field s -10002 "require")
-        (LuaApi.push s name)
-        (PV.call s 1 1)
-        (LuaApi.top s)))
     (fn hex_field ((s Std.Foreign.C.VoidPtr) (idx Int) (name String)) (returns String)
       (errors (:preview String))
       (do
@@ -121,7 +115,7 @@
         (PV.vim s "tbl_extend")
         (LuaApi.push s "force")
         (LuaApi.table s 0 0)
-        (if (PreviewSource.is_table s original) (PV.duplicate s original) (LuaApi.table s 0 0))
+        (if (NativePicker.check_table s original) (PV.duplicate s original) (LuaApi.table s 0 0))
         (PV.call s 3 1)
         (LuaApi.top s)))
     (fn cwd ((s Std.Foreign.C.VoidPtr) (opts Int)) (returns String)
@@ -154,7 +148,7 @@
       (do
         (let base (LuaApi.top s))
         (LuaApi.get_field s opts "git_worktrees")
-        (if (Std.Bool.not (PreviewSource.is_table s -1))
+        (if (Std.Bool.not (NativePicker.check_table s -1))
           (do
             (LuaApi.get_field s -10000 "_LOADED")
             (LuaApi.get_field s -1 "telescope.config")
@@ -162,7 +156,7 @@
             (lookup s -1 "git_worktrees")))
         (let trees (LuaApi.top s))
         (let (mut success) false)
-        (if (PreviewSource.is_table s trees)
+        (if (NativePicker.check_table s trees)
           (do
             (let (mut i) 1)
             (while (&& (Std.Bool.not success) (<= i (PV.length s trees)))

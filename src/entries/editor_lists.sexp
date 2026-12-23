@@ -38,11 +38,6 @@
       (let value (if (em_truth l line) (em_hex l line) fallback))
       (em_set l -3)
       value))
-  (fn ee_at ((l Std.Foreign.C.VoidPtr) (table Int) (i Int)) (returns Int)
-    (do
-      (let n (em_int l (em_geti l table i)))
-      (em_set l -2)
-      n))
   (fn ee_mark_name ((l Std.Foreign.C.VoidPtr) (mark String)) (returns String)
     (do
       (em_vim l "api" "nvim_get_mark")
@@ -64,8 +59,8 @@
         (do
           (let item (em_geti l items i))
           (let pos (em_field l item "pos"))
-          (let lnum (ee_at l pos 2))
-          (let col (ee_at l pos 3))
+          (let lnum (em_idx_num l pos 2))
+          (let col (em_idx_num l pos 3))
           (let raw (entry_bytes (em_hex_field l item "mark")))
           (let key (entry_sub raw 1 (if (< (Std.Bytes.len raw) 3) (Std.Bytes.len raw) 3)))
           (let name (if global (ee_mark_name l key) (ee_line l buf lnum "6e696c")))
@@ -125,9 +120,9 @@
           (if tags
             (do
               (let pos (em_field l row "from"))
-              (em_number l row "bufnr" (ee_at l pos 1))
-              (em_number l row "lnum" (ee_at l pos 2))
-              (em_number l row "col" (ee_at l pos 3))))
+              (em_number l row "bufnr" (em_idx_num l pos 1))
+              (em_number l row "lnum" (em_idx_num l pos 2))
+              (em_number l row "col" (em_idx_num l pos 3))))
           (let buf (em_number_field l row "bufnr" 0))
           (if (ee_valid l "nvim_buf_is_valid" buf)
             (do
@@ -149,7 +144,7 @@
       (let info (em_top l))
       (let keys (Std.Array.Buf.new))
       (LuaApi.Raw.lua_pushnil l)
-      (while (!= (em_n (LuaApi.next l (em_c info))) 0)
+      (while (!= (LuaApi.integer (LuaApi.next l (em_c info))) 0)
         (do
           (let row (em_top l))
           (let name (em_field l row "name"))
@@ -176,8 +171,8 @@
       (LuaApi.Raw.lua_pushinteger l win)
       (em_call l 1 1)
       (let pos (em_top l))
-      (let row (ee_at l pos 1))
-      (let col (ee_at l pos 2))
+      (let row (em_idx_num l pos 1))
+      (let col (em_idx_num l pos 2))
       (let line (ee_line l buf row ""))
       (em_number l ctx "buf" buf)
       (em_number l ctx "win" win)

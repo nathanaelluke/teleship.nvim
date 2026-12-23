@@ -43,7 +43,7 @@
           (LuaApi.rawget l (em_c src))
           (if (!= (em_kind l -1) 0)
             (set direct true)
-            (if (== (em_n (LuaApi.Raw.lua_getmetatable l (em_c src))) 0)
+            (if (== (LuaApi.integer (LuaApi.Raw.lua_getmetatable l (em_c src))) 0)
               (set direct true)
               (em_set l key)))))
       (if (Std.Bool.not direct)

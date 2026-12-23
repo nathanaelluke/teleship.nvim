@@ -55,7 +55,7 @@
       ; arbitrary filters: they can replace or rehash the entire modes list.
       (let mode_order (em_table l (em_len l modes) 0))
       (LuaApi.Raw.lua_pushnil l)
-      (while (!= (em_n (LuaApi.next l (em_c modes))) 0)
+      (while (!= (LuaApi.integer (LuaApi.next l (em_c modes))) 0)
         (do (eu_insert l mode_order (em_top l)) (em_set l -2)))
       (let (mut position) 1)
       (while (<= position (em_len l mode_order))
@@ -181,7 +181,7 @@
       (let (mut found) false)
       (let (mut callback) (em_field l value "callback"))
       (if (&& (!= (em_kind l callback) 6) (!= (em_kind l callback) 4)
-              (!= (em_n (LuaApi.Raw.lua_getmetatable l (em_c callback))) 0))
+              (!= (LuaApi.integer (LuaApi.Raw.lua_getmetatable l (em_c callback))) 0))
         (do
           (let mt (em_top l))
           (LuaApi.push l "__call")

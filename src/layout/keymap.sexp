@@ -49,7 +49,7 @@
         (do
           (A.table s 1 1)
           (A.push s name) (PV.put s -2 1)
-          (T.link s -2 "type" "command"))
+          (NativePicker.set_text s -2 "type" "command"))
         (do
           (let base (A.top s))
           (for (action (Std.String.split name (~on "+")))
@@ -61,7 +61,7 @@
             (do
               (A.table s 1 2)
               (PV.duplicate s (+ base 1)) (PV.put s -2 1)
-              (T.link s -2 "type" "action")
+              (NativePicker.set_text s -2 "type" "action")
               (A.table s 0 1)
               (A.boolean s true) (A.set_field s -2 "expr")
               (A.set_field s -2 "opts")
@@ -284,7 +284,7 @@
         (PV.api s "nvim_exec_autocmds")
         (A.push s "User")
         (A.table s 0 1)
-        (T.link s -2 "pattern" "TelescopeKeymap")
+        (NativePicker.set_text s -2 "pattern" "TelescopeKeymap")
         (LuaSafe.invoke s 2 0)
         1))
     (fn invoke ((s L) (method String)) (returns Int) (errors (:preview String) (:bad String) :callback)

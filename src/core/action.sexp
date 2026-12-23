@@ -2,12 +2,9 @@
 ; this module produces compact, ordered instructions for those bindings.
 (add
   (module TelescopeAction
-
     (fn bit ((value Bool)) (returns String) (if value "1" "0"))
     (fn str ((n Int)) (returns String) (Std.Int.to_string n))
     (fn csv ((fields (Std.Array String))) (returns String) (Std.String.join fields (~sep ",")))
-
-    (fn hex ((s String)) (returns String) (Std.Bytes.to_hex (Std.String.to_bytes s)))
 
     ; Look for a Lua assignment or named function on the defining line.
     ; Keep the final table component and strip the argument list like the
@@ -165,7 +162,7 @@
                 (do
                   (if (Std.Bool.not (Std.Bytes.is_hex name)) (error (:action "invalid hint name")))
                   (if (&& (|| (Std.Bool.not only) (== key mode))
-                          (&& (!= name (hex "which_key")) (!= name (hex "nop"))))
+                          (&& (!= name (text_hex "which_key")) (!= name (text_hex "nop"))))
                     (Std.Array.Buf.push keys (Std.String.join
                       [name (if (== key "n") "0" "1") (str i)] (~sep "!"))))))
               (_ (error (:action "invalid hint entry"))))))

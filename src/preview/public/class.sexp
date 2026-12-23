@@ -8,7 +8,7 @@
       (returns Unit)
       (do (PV.optional s src key) (PV.store s dest name)))
     (fn has ((s Std.Foreign.C.VoidPtr) (object Int) (key String)) (returns Bool)
-      (if (PreviewSource.is_table s object)
+      (if (NativePicker.check_table s object)
         (do
           (PV.optional s object key)
           (let ok (!= (PV.bool s -1) 0))
@@ -38,7 +38,7 @@
     (fn load_class ((s Std.Foreign.C.VoidPtr)) (returns Unit)
       (do
         (LuaApi.get_field s -10000 "telescope.native.previewer.class")
-        (if (Std.Bool.not (PreviewSource.is_table s -1))
+        (if (Std.Bool.not (NativePicker.check_table s -1))
           (do
             (LuaApi.pop s 1)
             (LuaApi.table s 0 8)
@@ -166,13 +166,13 @@
             (|| (!= (LuaApi.type_at s global) 1) (!= (PV.bool s global) 0)))))
         (if enabled
           (do
-            (let target (if (PreviewSource.is_table s explicit) explicit
+            (let target (if (NativePicker.check_table s explicit) explicit
               (do
                 (LuaApi.table s 0 10)
                 (let object (LuaApi.top s))
                 (LuaSafe.assign s opts "preview" object)
                 object)))
-            (if (PreviewSource.is_table s global)
+            (if (NativePicker.check_table s global)
               (do
                 (LuaApi.Raw.lua_pushnil s)
                 (while (!= (LuaApi.integer (LuaApi.next s (LuaApi.c global))) 0)
@@ -208,7 +208,7 @@
             (PV.call s 3 1)
             (construct s kind (LuaApi.top s)))
           (do
-            (if (&& (Std.Bool.not custom) (Std.Bool.not (PreviewSource.is_table s arg)))
+            (if (&& (Std.Bool.not custom) (Std.Bool.not (NativePicker.check_table s arg)))
               (do
                 (let ty (if (Std.Bool.not provided) "nil"
                   (do
@@ -217,7 +217,7 @@
                     (PV.call s 1 1)
                     (LuaApi.text s -1))))
                 (error (:preview (++ "attempt to index local 'opts' (a " (++ ty " value)"))))))
-            (let opts (if (PreviewSource.is_table s arg) arg (do (LuaApi.table s 0 0) (LuaApi.top s))))
+            (let opts (if (NativePicker.check_table s arg) arg (do (LuaApi.table s 0 0) (LuaApi.top s))))
             (if (|| custom (configure s opts))
               (construct s kind opts)
               (do (LuaApi.boolean s false) 1))))))
@@ -290,7 +290,7 @@
         0))
     (fn run_method ((s Std.Foreign.C.VoidPtr)) (returns Int) (errors (:preview String) :callback)
       (do
-        (if (Std.Bool.not (PreviewSource.is_table s 1)) (error (:preview "expected previewer object")))
+        (if (Std.Bool.not (NativePicker.check_table s 1)) (error (:preview "expected previewer object")))
         (let method_name (LuaApi.text s -10003))
         (match method_name
           ("setup" (setup s))

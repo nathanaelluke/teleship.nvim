@@ -7,10 +7,10 @@
       (errors :finder_callback)
       (if (Std.Bool.not (bool_field l s "scheduled"))
         (do
-          (finder_set_flag l s "scheduled" true)
+          (set_flag l s "scheduled" true)
           (if (bool_field l s "waiter")
             (do
-              (finder_vim l "schedule")
+              (PV.vim l "schedule")
               (finder_session_closure l 24 s pipe)
               (finder_call l 1 0))))))
 
@@ -41,7 +41,7 @@
 
     (fn pipe_deliver ((l Std.Foreign.C.VoidPtr)) (returns Int) (errors :finder_callback)
       (do
-        (finder_set_flag l -10006 "scheduled" false)
+        (set_flag l -10006 "scheduled" false)
         (clear l -10007 "_reader")
         (LuaApi.get_field l -10006 "waiter")
         (if (check_callback l -1)
@@ -71,7 +71,7 @@
                 (LuaApi.pop l 1)
                 (if eof
                   (do
-                    (finder_set_flag l -10007 "eof" true)
+                    (set_flag l -10007 "eof" true)
                     (pipe_drop l -10007 false)))
                 (if (at_bool l 1) (assign l -10007 "error" 1))
                 (pipe_resume_later l -10006 -10007)))))
@@ -112,12 +112,12 @@
               (pipe_wait l s pipe)
               (if (Std.Bool.not (bool_field l s "scheduled"))
                 (do
-                  (finder_vim l "wait")
+                  (PV.vim l "wait")
                   (push_int l 2147483647)
                   (finder_session_closure l 25 s pipe)
                   (push_int l 1)
                   (finder_call l 3 0)))
-              (finder_set_flag l s "scheduled" false)
+              (set_flag l s "scheduled" false)
               (clear l pipe "_reader")
               (pipe_pop l s pipe))))))
 
@@ -132,9 +132,9 @@
         (let s (LuaApi.top l))
         (if lines
           (do
-            (finder_set_flag l s "lines" true)
-            (finder_set_flag l s "batch" (== op 8))
-            (finder_set_flag l s "schedule" (&& (== op 7) (pipe_force l)))
+            (set_flag l s "lines" true)
+            (set_flag l s "batch" (== op 8))
+            (set_flag l s "schedule" (&& (== op 7) (pipe_force l)))
             (LuaApi.table l 0 0)
             (LuaApi.set_field l s "parts")
             (if (check_table l opts) (finder_copy l s opts "split_char"))))
@@ -188,7 +188,7 @@
         (finder_call l 3 2)
         (if (Std.Bool.not (at_bool l -2))
           (do
-            (finder_vim l "schedule")
+            (PV.vim l "schedule")
             (finder_session_closure l 29 1 4)
             (finder_call l 1 0)))
         0))
@@ -208,7 +208,7 @@
         (27 (pipe_write_start l))
         (28 (do
               (set_top l 1)
-              (finder_vim l "schedule")
+              (PV.vim l "schedule")
               (finder_session_closure l 29 -10006 1)
               (finder_call l 1 0)
               0))

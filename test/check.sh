@@ -23,7 +23,7 @@ export TELESCOPE_TEST_RTP="$rt"
 # Plugin managers do this on install.
 "$NVIM" --headless -u NONE -i NONE --cmd 'lua vim.cmd.helptags(vim.env.TELESCOPE_TEST_RTP.."/doc")' +qa
 failed=""
-for test in files picker canonical sorters highlights config config-faults preview preview-lifecycle live-grep grep-string grep-options public-files public-grep ship-tools editor-sources editor-pickers more-pickers colors lifetime help health self-sources; do
+for test in files rows picker canonical sorters highlights config config-faults preview preview-lifecycle live-grep grep-string grep-options public-files public-grep ship-tools editor-sources editor-pickers more-pickers colors lifetime help health self-sources; do
   "$NVIM" --headless -u NONE -i NONE --cmd 'lua vim.opt.rtp:prepend(vim.env.TELESCOPE_TEST_RTP)' -l "$here/$test.lua" || failed="$failed $test"
 done
 SHIP_GC=stress TELESCOPE_TEST_SOURCE="$here/../src" "$NVIM" --headless -u NONE -i NONE \

@@ -187,7 +187,8 @@
       (em_boolean l fields "valid" (!= name ""))
       (em_hset l fields "display" (++ (entry_pad name width false) (++ "203a20" short)))
       true))
-  (fn em_manual_entry ((l Std.Foreign.C.VoidPtr) (fields Int)) (returns Bool)
+  ; "-" for a line that is no manual page of the wanted sections.
+  (fn em_manual ((l Std.Foreign.C.VoidPtr)) (returns String)
     (do
       (let sections (em_field l -10005 "sections"))
       (let allowed (Std.Array.Buf.new))
@@ -198,37 +199,43 @@
             (Std.Array.Buf.push allowed (em_hex l (em_geti l sections i)))
             (em_set l -2)
             (set i (+ i 1)))))
-      (match (Std.String.split (entry_apropos (em_hex l 1) (Std.Array.Buf.take allowed)) (~on ":"))
-        ([cmd keyword section description]
-         (do
-           (em_hset l fields "value" cmd)
-           (em_hset l fields "ordinal" cmd)
-           (em_hset l fields "description" description)
-           (em_hset l fields "keyword" keyword)
-           (em_hset l fields "section" section)
-           true))
-        (_ false))))
+      (em_set l (- sections 1))
+      (entry_apropos (LuaApi.bytes l 1) (Std.Array.Buf.take allowed))))
+  (fn em_manual_entry ((l Std.Foreign.C.VoidPtr) (fields Int) (manual String)) (returns Bool)
+    (match (Std.String.split manual (~on ":"))
+      ([cmd keyword section description]
+       (do
+         (em_hset l fields "value" cmd)
+         (em_hset l fields "ordinal" cmd)
+         (em_hset l fields "description" description)
+         (em_hset l fields "keyword" keyword)
+         (em_hset l fields "section" section)
+         true))
+      (_ false)))
   (fn em_stock_row ((l Std.Foreign.C.VoidPtr)) (returns Int)
     (do
       (let kind (em_number_field l -10006 "kind" 0))
       (em_set l (if (== kind 36) 2 1))
       ; The tags picker passes a decoded record of its own, which becomes the entry.
-      (let fields (if (&& (== kind 36) (== (em_kind l 2) 5)) 2 (em_table l 0 12)))
-      (em_move l fields "display" -10006 "display")
-      (let accepted
-        (if (<= kind 23) (em_git_entry l kind fields)
-          (match kind
-            (24 (em_package_entry l fields))
-            (25 (em_manual_entry l fields))
-            (_ (if (<= kind 32) (em_editor_entry l kind fields) (em_location_entry l kind fields))))))
-      (if accepted
-        (if (== kind 36)
-          (do
-            (let mt (em_field l -10006 "mt"))
-            (em_mt l fields mt)
-            1)
-          (em_default l fields -10005))
-        (if (== kind 29) 0 (do (LuaApi.Raw.lua_pushnil l) 1)))))
+      (let manual (if (== kind 25) (em_manual l) ""))
+      (if (== manual "-") (do (LuaApi.Raw.lua_pushnil l) 1)
+        (do
+          (let fields (if (&& (== kind 36) (== (em_kind l 2) 5)) 2 (em_table l 0 12)))
+          (em_move l fields "display" -10006 "display")
+          (let accepted
+            (if (<= kind 23) (em_git_entry l kind fields)
+              (match kind
+                (24 (em_package_entry l fields))
+                (25 (em_manual_entry l fields manual))
+                (_ (if (<= kind 32) (em_editor_entry l kind fields) (em_location_entry l kind fields))))))
+          (if accepted
+            (if (== kind 36)
+              (do
+                (let mt (em_field l -10006 "mt"))
+                (em_mt l fields mt)
+                1)
+              (em_default l fields -10005))
+            (if (== kind 29) 0 (do (LuaApi.Raw.lua_pushnil l) 1)))))))
   (fn em_stock_display ((l Std.Foreign.C.VoidPtr)) (returns Int)
     (do
       (em_set l 1)

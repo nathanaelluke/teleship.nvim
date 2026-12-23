@@ -48,10 +48,8 @@
         (let value (NativePicker.at_bool l -1))
         (LuaApi.pop l 1)
         value))
-    (fn number ((l Std.Foreign.C.VoidPtr) (index Int)) (returns Std.Float)
-      (LuaApi.Raw.lua_tonumber l (LuaApi.c index)))
     (fn filtered ((l Std.Foreign.C.VoidPtr) (index Int)) (returns Bool)
-      (&& (== (LuaApi.type_at l index) 3) (Std.Float.numeric_equal (number l index) -1.0)))
+      (&& (== (LuaApi.type_at l index) 3) (Std.Float.numeric_equal (NativePicker.m_float l index) -1.0)))
     (fn give_score ((l Std.Foreign.C.VoidPtr) (score Std.Float)) (returns Int)
       (do (LuaApi.Raw.lua_pushnumber l score) 1))
 
@@ -290,7 +288,7 @@
     (fn index_weight ((l Std.Foreign.C.VoidPtr) (index Int)) (returns Std.Float) (errors :callback)
       (do
         (let field (LuaSafe.result l index "index"))
-        (let x (number l field))
+        (let x (NativePicker.m_float l field))
         ; Stock entries have one-based integer indices. Custom finders
         ; may supply fractions; retain LuaJIT's exact pow rounding for them.
         (if (&& (== (LuaApi.type_at l field) 3) (Std.Float.is_int x) (>= x 0.0))
@@ -307,7 +305,7 @@
                     (LuaSafe.bad l (Std.String.replace_first message (~from "'?'") (~to "'pow'"))))
                   (error :callback)))
               (_ ()))
-            (let factor (number l -1))
+            (let factor (NativePicker.m_float l -1))
             (if (Std.Float.numeric_less factor 2.0) factor 2.0)))))
 
     ; Pinned string_distance short-circuits equality. Cancelling the
@@ -370,10 +368,10 @@
           (do
             (method l -10004 "score" [2 3] 1)
             (method l -10004 "get_score_min" [] 1)
-            (let raw (number l -2))
+            (let raw (NativePicker.m_float l -2))
             (give_score l
-              (if (Std.Float.numeric_equal raw (number l -1)) 1.0
-                (/ 1.0 (- raw (number l -10005)))))))))
+              (if (Std.Float.numeric_equal raw (NativePicker.m_float l -1)) 1.0
+                (/ 1.0 (- raw (NativePicker.m_float l -10005)))))))))
 
     ; Same result as fzy_score for the stock native module, minus three Lua
     ; calls per entry. Upvalue -10004 carries that module's separator.
@@ -437,7 +435,7 @@
         (LuaSafe.get_field l 1 "ngram_len")
         (if (NativePicker.at_bool l -1)
           (do
-            (let val (number l -1))
+            (let val (NativePicker.m_float l -1))
             (if (|| (Std.Bool.not (Std.Float.is_finite val)) (< val 1.0) (> val 2147483647.0))
               (LuaSafe.bad l "ngram_len must be a positive integer"))
             (NativePicker.at_int l -1))

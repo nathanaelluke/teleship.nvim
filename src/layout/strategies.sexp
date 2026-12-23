@@ -63,14 +63,8 @@
         1))
     ; Write without triggering extension-defined __newindex hooks through
     ; unprotected lua_setfield calls.
-    (fn assign ((s L) (at Int) (key String)) (returns Unit)
-      (do
-        (A.push s key)
-        (PV.duplicate s -2)
-        (A.rawset s (A.c at))
-        (A.pop s 1)))
     (fn unset ((s L) (at Int) (key String)) (returns Unit)
-      (do (A.Raw.lua_pushnil s) (assign s at key)))
+      (do (A.Raw.lua_pushnil s) (B.store_field s at key)))
     (fn ensure_table ((s L)) (returns Int)
       (do
         (if (!= (A.type_at s -1) 5) (do (A.pop s 1) (A.table s 0 0)))
@@ -81,7 +75,7 @@
         (if (!= (A.type_at s -1) 5)
           (do
             (A.pop s 1) (A.table s 0 2)
-            (PV.duplicate s -1) (assign s at key)))
+            (PV.duplicate s -1) (B.store_field s at key)))
         (A.top s)))
     (fn defaults ((s L)) (returns Unit) (errors (:invalid String))
       (do
@@ -93,7 +87,7 @@
                 (A.table s 0 4)
                 (if (!= width "-") (do (A.Raw.lua_pushnumber s (F.num width)) (A.set_field s -2 "width")))
                 (if (!= height "-") (do (A.Raw.lua_pushnumber s (F.num height)) (A.set_field s -2 "height")))
-                (if (!= position "-") (T.link s -2 "prompt_position" position))
+                (if (!= position "-") (NativePicker.set_text s -2 "prompt_position" position))
                 (A.Raw.lua_pushnumber s (F.num cutoff)) (A.set_field s -2 "preview_cutoff")
                 (A.set_field s -2 name)))
             (_ (error (:invalid "invalid layout defaults")))))))
@@ -225,7 +219,7 @@
               (do
                 (let text (A.text s -1))
                 (A.table s 1 0) (A.table s 0 2)
-                (T.link s -2 "pos" where) (T.link s -2 "text" text)
+                (NativePicker.set_text s -2 "pos" where) (NativePicker.set_text s -2 "text" text)
                 (PV.put s -2 1)
                 (A.set_field s window "title")))
             (A.pop s 1)
@@ -318,7 +312,7 @@
               (S.value (B.field s config "flip_columns" scan) "-")
               (S.value (B.field s config "flip_lines" scan) "-")
               (S.field h "preview_cutoff" "120") (S.field v "preview_cutoff" "40")]) 0))
-            (A.push s target) (assign s picker "__flex_strategy")
+            (A.push s target) (B.store_field s picker "__flex_strategy")
             (unset s original "flip_columns")
             (unset s original "flip_lines")
             (B.raw_field s config target)
@@ -358,7 +352,7 @@
                 (for (key ["mount" "unmount" "update"]) (bind s class key "noop"))
                 (PV.duplicate s previous) (A.set_field s class "Window")))
             (A.table s 0 2)
-            (T.link s -2 "__name" name)
+            (NativePicker.set_text s -2 "__name" name)
             (A.push s name)
             (if (> previous 0) (PV.duplicate s previous) (A.Raw.lua_pushnil s))
             (T.closure s "ship_cb_telescope_strategy" 2)
@@ -382,12 +376,12 @@
               (PV.duplicate s -10004)
               (K.lookup s obj "border")
               (PV.call s 1 1)
-              (assign s obj "border")))
+              (B.store_field s obj "border")))
           ("TelescopeWindowBorder"
             (do
               (K.lookup s obj "change_title")
               (if (Std.Bool.not (K.truth s -1))
-                (do (B.raw_field s 1 "change_title") (assign s obj "change_title")))
+                (do (B.raw_field s 1 "change_title") (B.store_field s obj "change_title")))
               (A.pop s 1)))
           (_ (for (key ["mount" "unmount" "update"])
             (do

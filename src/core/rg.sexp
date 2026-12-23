@@ -19,8 +19,8 @@
     (do
       (let n (Std.Bytes.len value))
       (let end
-        (if (&& (> n 0) (== (git_byte value (- n 1)) 10))
-          (if (&& (> n 1) (== (git_byte value (- n 2)) 13)) (- n 2) (- n 1))
+        (if (&& (> n 0) (== (byte_at value (- n 1)) 10))
+          (if (&& (> n 1) (== (byte_at value (- n 2)) 13)) (- n 2) (- n 1))
           n))
       (git_hex value 0 end)))
   (fn rg_parse ((source Std.Bytes)) (returns String)
@@ -49,10 +49,10 @@
       (let n (Std.Bytes.len raw))
       (let (mut flags) 0)
       (let (mut i) 1)
-      (if (&& (>= n 2) (&& (== (git_byte raw 0) 45) (!= (git_byte raw 1) 45)))
+      (if (&& (>= n 2) (&& (== (byte_at raw 0) 45) (!= (byte_at raw 1) 45)))
         (while (< i n)
           (do
-            (let c (git_byte raw i))
+            (let c (byte_at raw i))
             (match c
               ((or 61 103 102 109 101 114 116 84) (set i n))
               (118 (if (|| (== flags 0) (== flags 2)) (set flags (+ flags 1))))

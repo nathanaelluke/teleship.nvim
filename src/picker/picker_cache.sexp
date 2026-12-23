@@ -202,7 +202,7 @@
       (do
         (A.table l 0 10)
         (let spec (A.top l))
-        (string_set l spec "prompt_title" "Pickers")
+        (set_text l spec "prompt_title" "Pickers")
         (bool_set l spec "cache_picker" false)
         (bool_set l spec "_ship_skip_navigation" true)
         (loader_fn l "telescope.finders" "new_table") (A.table l 0 2)

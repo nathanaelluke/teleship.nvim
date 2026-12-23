@@ -138,7 +138,7 @@
         (while (&& valid (< i n))
           (do
             (let c (entry_chr raw i))
-            (set valid (|| (TelescopeCommand.is_letter c) (TelescopeCommand.is_digit c)
+            (set valid (|| (TelescopeCommand.is_letter c) (TelescopePath.digit c)
               (== c 45) (&& (== c 46) (!= (entry_chr raw (+ i 1)) 46))))
             (set i (+ i 1))))
         valid))

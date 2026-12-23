@@ -55,7 +55,7 @@
         (LuaApi.set_field l -2 "level")
         (finder_call l 2 0)))
     (fn ls_util ((l Std.Foreign.C.VoidPtr) (name String)) (returns Unit)
-      (do (pipe_api l "lsp" "util") (LuaApi.get_field l -1 name) (erase l -2)))
+      (do (PV.field l "lsp" "util") (LuaApi.get_field l -1 name) (erase l -2)))
     (fn ls_context ((l Std.Foreign.C.VoidPtr) (session Int) (op Int)) (returns Unit)
       (errors :finder_callback)
       (do
@@ -65,7 +65,7 @@
         (let (mut win) (if (>= op 6) 0 (ls_number l 1 "winnr")))
         (if (== win 0)
           (do
-            (pipe_api l "api" "nvim_get_current_win")
+            (PV.field l "api" "nvim_get_current_win")
             (finder_call l 0 1)
             (set win (at_int l -1))))
         (let (mut buf) (ls_number l 1 "bufnr"))
@@ -73,7 +73,7 @@
         ; only when each request is sent, from inside the prompt buffer.
         (if (&& (== buf 0) (Std.Bool.not (&& (== op 7) (finder_flag l 1 "bufnr"))))
           (do
-            (pipe_api l "api" "nvim_win_get_buf")
+            (PV.field l "api" "nvim_win_get_buf")
             (push_int l win)
             (finder_call l 1 1)
             (set buf (at_int l -1))))
@@ -85,12 +85,12 @@
         (if (< op 6) (do (push_int l win) (history_action_write l 1 "winnr" -1)))
         (push_int l buf)
         (history_action_write l 1 "bufnr" -1)
-        (pipe_api l "api" "nvim_buf_get_name")
+        (PV.field l "api" "nvim_buf_get_name")
         (push_int l buf)
         (finder_call l 1 1)
         (assign l session "file" -1)
         (history_action_write l 1 "curr_filepath" -1)
-        (pipe_api l "api" "nvim_win_get_cursor")
+        (PV.field l "api" "nvim_win_get_cursor")
         (push_int l win)
         (finder_call l 1 1)
         (at l -1 1)

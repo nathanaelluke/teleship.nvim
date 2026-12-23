@@ -18,13 +18,13 @@
       (PV.method s obj name results))
     (fn current ((s Std.Foreign.C.VoidPtr) (prompt Int)) (returns Int) (errors (:preview String))
       (do
-        (let state (GitHost.dep s "telescope.state"))
+        (let state (NativeEditorPicker.require_module s "telescope.state"))
         (LuaApi.get_field s state "get_status")
         (LuaApi.Raw.lua_pushinteger s prompt)
         (PV.call s 1 1)
         (GitHost.lookup s -1 "picker")
         (let picker (LuaApi.top s))
-        (if (|| (Std.Bool.not (PreviewSource.is_table s picker))
+        (if (|| (Std.Bool.not (NativePicker.check_table s picker))
                 (|| (PreviewClass.has s picker "closed") (Std.Bool.not (PreviewClass.has s picker "_git_kind"))))
           (error (:preview "Git picker is no longer active")))
         picker))
@@ -33,9 +33,9 @@
       (do
         (let base (LuaApi.top s))
         (let live (current s prompt))
-        (if (Std.Bool.not (PreviewUtils.same s live picker)) (error (:preview "Git picker changed")))
+        (if (Std.Bool.not (NativePicker.equal s live picker)) (error (:preview "Git picker changed")))
         (method s live "get_selection" 1)
-        (if (Std.Bool.not (PreviewUtils.same s -1 entry)) (error (:preview "Git selection changed")))
+        (if (Std.Bool.not (NativePicker.equal s -1 entry)) (error (:preview "Git selection changed")))
         (PV.resize s base)))
     (fn target ((s Std.Foreign.C.VoidPtr) (entry Int)) (returns String) (errors (:preview String))
       (do
@@ -44,7 +44,7 @@
     (fn local_branch ((s Std.Foreign.C.VoidPtr) (entry Int)) (returns String) (errors (:preview String))
       (do
         (let ref (GitHost.hex_field s entry "refname"))
-        (if (Std.String.starts_with ref (~prefix (git_enc "refs/remotes/")))
+        (if (Std.String.starts_with ref (~prefix (text_hex "refs/remotes/")))
           (error (:preview "Only local branches can be deleted")))
         (target s entry)))
     (fn delete_refs ((s Std.Foreign.C.VoidPtr) (picker Int) (entry Int))
@@ -129,7 +129,7 @@
         (let (tuple resolved rows) (GitSource.load s kind opts))
         (if (Std.Bool.not (PreviewClass.has s picker "closed"))
           (do
-            (let finders (GitHost.dep s "telescope.finders"))
+            (let finders (NativeEditorPicker.require_module s "telescope.finders"))
             (LuaApi.get_field s finders "new_table")
             (LuaApi.table s 0 2)
             (let settings (LuaApi.top s))
@@ -211,7 +211,7 @@
           (if (Std.Bool.not (PreviewClass.has s picker "closed"))
             (do
               (let active (current s prompt))
-              (if (PreviewUtils.same s active picker) (refresh s picker opts)))))
+              (if (NativePicker.equal s active picker) (refresh s picker opts)))))
         (if (!= code 0)
           (do
             (let why (Std.String.trim (PreviewSource.str_option s 1 "stderr" "")))
@@ -242,7 +242,7 @@
         (method s picker "get_selection" 1)
         (let entry (LuaApi.top s))
         (let action (op name))
-        (if (&& (Std.Bool.not (PreviewSource.is_table s entry)) (!= action "create"))
+        (if (&& (Std.Bool.not (NativePicker.check_table s entry)) (!= action "create"))
           (error (:preview "No Git selection")))
         (if (Std.String.starts_with name (~prefix "diff_"))
           (NativeGitDiff.run s picker opts entry name)

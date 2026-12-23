@@ -21,9 +21,9 @@
                 (let label (++ prefix (LuaApi.text s -2)))
                 (LuaApi.table s 0 4)
                 (let row (LuaApi.top s))
-                (FilePane.put_text s row "display" label)
-                (FilePane.put_text s row "ordinal" label)
-                (FilePane.put_text s row "name" label)
+                (NativePicker.set_text s row "display" label)
+                (NativePicker.set_text s row "ordinal" label)
+                (NativePicker.set_text s row "name" label)
                 (PV.duplicate s action)
                 (LuaApi.set_field s row "callback")
                 (PV.put s output cursor)
@@ -143,11 +143,11 @@
                 (let fields (em_table s 0 5))
                 (copy_field s fields display_key display)
                 (copy_field s fields filename_key filename)
-                (PV.duplicate s lnum_key) (nfile_number s line) (NativePicker.key_set s fields)
+                (PV.duplicate s lnum_key) (NativePicker.push_int s line) (NativePicker.key_set s fields)
                 (copy_field s fields text_key text)
                 (copy_field s fields ordinal_key text)
                 (let _ (em_default s fields opts ~loader (~capacity 2)))
-                (PV.duplicate s index_key) (nfile_number s line) (NativePicker.key_set s -3)
+                (PV.duplicate s index_key) (NativePicker.push_int s line) (NativePicker.key_set s -3)
                 (set stored (+ stored 1))
                 (PV.put s rows stored)))
             (PV.resize s index_key)
@@ -224,14 +224,14 @@
     (fn color_buffer ((s Std.Foreign.C.VoidPtr) (previewers Int)) (returns Unit) (errors (:preview String))
       (do
         (let buf (NativeEditor.current_buf s))
-        (PV.api s "nvim_buf_get_name") (nfile_number s buf) (PV.call s 1 1)
+        (PV.api s "nvim_buf_get_name") (NativePicker.push_int s buf) (PV.call s 1 1)
         (let path (LuaApi.top s))
         (PV.get s previewers "new_buffer_previewer")
         (LuaApi.table s 0 2)
         (PV.duplicate s path)
         (LuaApi.Raw.lua_pushcclosure s (LuaApi.callback s "ship_cb_native_color_path") (LuaApi.c 1))
         (LuaApi.set_field s -2 "get_buffer_by_name")
-        (PV.duplicate s path) (nfile_number s buf)
+        (PV.duplicate s path) (NativePicker.push_int s buf)
         (LuaApi.Raw.lua_pushcclosure s (LuaApi.callback s "ship_cb_native_color_buffer") (LuaApi.c 2))
         (LuaApi.set_field s -2 "define_preview")
         (PV.call s 1 1)))
@@ -250,9 +250,9 @@
             (PV.call s 3 0))
           (do
             (PV.api s "nvim_buf_set_lines")
-            (PV.get s state "bufnr") (nfile_number s 0) (nfile_number s -1) (LuaApi.boolean s false)
+            (PV.get s state "bufnr") (NativePicker.push_int s 0) (NativePicker.push_int s -1) (LuaApi.boolean s false)
             (PV.api s "nvim_buf_get_lines")
-            (PV.duplicate s -10004) (nfile_number s 0) (nfile_number s -1) (LuaApi.boolean s false)
+            (PV.duplicate s -10004) (NativePicker.push_int s 0) (NativePicker.push_int s -1) (LuaApi.boolean s false)
             (PV.call s 4 1) (PV.call s 5 0)))))
     (fn previewer ((s Std.Foreign.C.VoidPtr) (kind String) (opts Int)) (returns Unit) (errors (:preview String))
       (do
@@ -361,7 +361,7 @@
         (do
           (PV.api s "nvim_cmd")
           (LuaApi.table s 0 2)
-          (FilePane.put_text s -2 "cmd" "colorscheme")
+          (NativePicker.set_text s -2 "cmd" "colorscheme")
           (LuaApi.table s 1 0)
           (LuaApi.push s name) (PV.put s -2 1)
           (LuaApi.set_field s -2 "args")
@@ -375,7 +375,7 @@
           (NativeConfig.merge s options original)
           (LuaApi.table s 0 4)
           (let snapshot (LuaApi.top s))
-          (FilePane.put_text s snapshot "color" (NativeEditor.current_scheme s))
+          (NativePicker.set_text s snapshot "color" (NativeEditor.current_scheme s))
           (PV.api s "nvim_get_option_value")
           (LuaApi.push s "background") (LuaApi.table s 0 0) (PV.call s 2 1)
           (LuaApi.set_field s snapshot "background")
@@ -397,7 +397,7 @@
         (if (&& (!= name "") (!= name (NativeEditor.current_scheme s)))
           (do
             (apply_color s name)
-            (NativeEditor.put_bool s -10003 "changed" true)))
+            (NativePicker.set_flag s -10003 "changed" true)))
         (if (== (LuaApi.type_at s -10004) 6)
           (do (PV.duplicate s -10004) (PV.duplicate s 1) (PV.duplicate s 2) (PV.call s 2 0)))))
     (fn color_restore ((s Std.Foreign.C.VoidPtr)) (returns Unit) (errors (:preview String))
@@ -437,7 +437,7 @@
               (row_field s -1 "value")
               (let name (LuaApi.text s -1))
               (apply_color s name)
-              (NativeEditor.put_bool s -10003 "changed" true))))))
+              (NativePicker.set_flag s -10003 "changed" true))))))
     (fn launch ((s Std.Foreign.C.VoidPtr) (kind String) (opts Int) (rows Int))
       (returns Int) (errors (:preview String))
       (do
@@ -446,7 +446,7 @@
         (PV.duplicate s opts)
         (LuaApi.table s 0 5)
         (let defaults (LuaApi.top s))
-        (FilePane.put_text s defaults "prompt_title" (title kind))
+        (NativePicker.set_text s defaults "prompt_title" (title kind))
         (PV.duplicate s rows)
         (LuaApi.set_field s defaults (if (|| (== kind "man_pages") (file_results kind)) "finder" "entries"))
         ; File and buffer entries already satisfy the shared action API.
@@ -456,10 +456,10 @@
             (do
               (LuaApi.Raw.lua_pushcclosure s (LuaApi.callback s "ship_cb_native_buffer_attach") (LuaApi.c 0))
               (LuaApi.set_field s defaults "attach_mappings")))
-          ("oldfiles" (NativeEditor.put_bool s defaults "__locations_input" true))
+          ("oldfiles" (NativePicker.set_flag s defaults "__locations_input" true))
           (_ (do
             ; telescope's replaced select_default warns under its own name.
-            (FilePane.put_text s defaults "_ship_no_selection"
+            (NativePicker.set_text s defaults "_ship_no_selection"
               (match kind
                 ("command_history" "actions.set_command_line")
                 ("search_history" "actions.set_search_line")
@@ -480,7 +480,7 @@
             (NativeConfig.get_raw s opts "bufnr")
             (let chosen (PV.num s -1))
             (LuaApi.pop s 1)
-            (nfile_number s (if (> chosen 0) chosen (NativeEditor.current_buf s)))
+            (NativePicker.push_int s (if (> chosen 0) chosen (NativeEditor.current_buf s)))
             (LuaApi.Raw.lua_pushcclosure s (LuaApi.callback s "ship_cb_native_editor_accept") (LuaApi.c 2))
             (LuaApi.set_field s defaults "on_select"))))
         (let configs (NativeConfig.ensure s "ship.telescope.defaults" true))
@@ -519,9 +519,9 @@
           (do
             (PV.vim s "notify")
             (LuaApi.push s "[telescope.builtin.buffers]: No buffers found with the provided options")
-            (nfile_number s 2)
+            (NativePicker.push_int s 2)
             (LuaApi.table s 0 1)
-            (FilePane.put_text s -2 "title" "telescope.nvim")
+            (NativePicker.set_text s -2 "title" "telescope.nvim")
             (PV.call s 3 0)
             0)
           (launch s kind opts rows))))
@@ -586,15 +586,15 @@
                   (let row (row_number s 1 "lnum"))
                   (let col (first_match s))
                   (if (&& (> id 0) (!= id (NativeEditor.current_buf s)))
-                    (do (PV.api s "nvim_set_current_buf") (nfile_number s id) (PV.call s 1 0)))
+                    (do (PV.api s "nvim_set_current_buf") (NativePicker.push_int s id) (PV.call s 1 0)))
                   (if (> row 0)
                     (do
                       (PV.api s "nvim_command") (LuaApi.push s "normal! m'") (PV.call s 1 0)
                       (PV.api s "nvim_win_set_cursor")
-                      (nfile_number s 0)
+                      (NativePicker.push_int s 0)
                       (LuaApi.table s 2 0)
-                      (nfile_number s row) (PV.put s -2 1)
-                      (nfile_number s col) (PV.put s -2 2)
+                      (NativePicker.push_int s row) (PV.put s -2 1)
+                      (NativePicker.push_int s col) (PV.put s -2 2)
                       (PV.call s 2 0)))))))
           ("builtin"
             (do
@@ -612,7 +612,7 @@
                 (do
                   (PV.api s "nvim_cmd")
                   (LuaApi.table s 0 2)
-                  (FilePane.put_text s -2 "cmd" "help")
+                  (NativePicker.set_text s -2 "cmd" "help")
                   (LuaApi.table s 1 0)
                   (LuaApi.push s tag) (PV.put s -2 1)
                   (LuaApi.set_field s -2 "args")
@@ -640,7 +640,7 @@
                 (do
                   (PV.api s "nvim_cmd")
                   (LuaApi.table s 0 2)
-                  (FilePane.put_text s -2 "cmd" "Man")
+                  (NativePicker.set_text s -2 "cmd" "Man")
                   (LuaApi.table s 2 0)
                   (LuaApi.push s section) (PV.put s -2 1)
                   (LuaApi.push s name) (PV.put s -2 2)
@@ -664,7 +664,7 @@
                 (do
                   (PV.api s "nvim_cmd")
                   (LuaApi.table s 0 2)
-                  (FilePane.put_text s -2 "cmd" "colorscheme")
+                  (NativePicker.set_text s -2 "cmd" "colorscheme")
                   (LuaApi.table s 1 0)
                   (LuaApi.push s name) (PV.put s -2 1)
                   (LuaApi.set_field s -2 "args")
@@ -711,9 +711,9 @@
   (fn ship_cb_native_buffer_mru ((s Std.Foreign.C.VoidPtr)) (returns Int)
     (do
       (PV.rawget s -10003 (PV.num s 1))
-      (let a (FilePane.read_int s (LuaApi.top s) "lastused"))
+      (let a (NativePicker.int_field s (LuaApi.top s) "lastused"))
       (PV.rawget s -10003 (PV.num s 2))
-      (let b (FilePane.read_int s (LuaApi.top s) "lastused"))
+      (let b (NativePicker.int_field s (LuaApi.top s) "lastused"))
       (LuaApi.boolean s (> a b))
       1))
   (fn ship_cb_native_buffer_attach ((s Std.Foreign.C.VoidPtr)) (returns Int)
